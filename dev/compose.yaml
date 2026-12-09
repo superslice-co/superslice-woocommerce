@@ -14,13 +14,13 @@ services:
     image: wordpress:php8.2-apache
     depends_on: [db]
     ports: ["8888:80"]
-    environment:
+    environment: &wp-env
       WORDPRESS_DB_HOST: db
       WORDPRESS_DB_USER: wp
       WORDPRESS_DB_PASSWORD: wp
       WORDPRESS_DB_NAME: wp
       WORDPRESS_DEBUG: "1"
-      # The local Superslice stack. Without these the plugin talks to production. SUPERSLICE_DEV_API picks another local API.
+      # The local Superslice stack, for the site and for WP-CLI alike. Without these the plugin talks to production. SUPERSLICE_DEV_API picks another local API.
       WORDPRESS_CONFIG_EXTRA: |
         define( 'SUPERSLICE_API_URL', '${SUPERSLICE_DEV_API:-http://host.docker.internal:8097}' );
         define( 'SUPERSLICE_CONSOLE_URL', 'http://localhost:5191' );
@@ -33,11 +33,7 @@ services:
     user: "33:33"
     entrypoint: ["sh","-c","printf \"memory_limit=512M\\n\" > /tmp/m.ini; PHP_INI_SCAN_DIR=:/tmp exec \"$$@\"","--"]
     depends_on: [wp]
-    environment:
-      WORDPRESS_DB_HOST: db
-      WORDPRESS_DB_USER: wp
-      WORDPRESS_DB_PASSWORD: wp
-      WORDPRESS_DB_NAME: wp
+    environment: *wp-env
     volumes:
       - wp:/var/www/html
       - ../plugin:/var/www/html/wp-content/plugins/superslice

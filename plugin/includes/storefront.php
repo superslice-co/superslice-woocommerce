@@ -105,7 +105,8 @@ function superslice_is_quote_product( $id ) {
 }
 
 add_action( 'wp', function () {
-	if ( ! is_singular( 'product' ) || ! superslice_is_quote_product( get_the_ID() ) ) {
+	// Block themes get the box from the render_block filter below; WooCommerce would also run this hook there and show it twice.
+	if ( wp_is_block_theme() || ! is_singular( 'product' ) || ! superslice_is_quote_product( get_the_ID() ) ) {
 		return;
 	}
 	remove_action( 'woocommerce_single_product_summary', 'woocommerce_template_single_price', 10 );
@@ -127,6 +128,26 @@ add_filter( 'woocommerce_loop_add_to_cart_link', function ( $html, $product ) {
 	}
 	return sprintf( '<a href="%s" class="button wp-element-button">%s</a>', esc_url( $product->get_permalink() ), esc_html( 'Get a quote' ) );
 }, 10, 2 );
+
+// Block themes: the product's own blocks, matched by the product they render, not by the page they sit on.
+add_filter( 'render_block', function ( $html, $block, $instance ) {
+	$name = $block['blockName'];
+	if ( ! in_array( $name, array( 'woocommerce/add-to-cart-form', 'woocommerce/add-to-cart-with-options', 'woocommerce/product-price', 'woocommerce/product-button' ), true ) ) {
+		return $html;
+	}
+	$id = isset( $instance->context['postId'] ) ? (int) $instance->context['postId'] : (int) get_the_ID();
+	if ( ! $id || ! superslice_is_quote_product( $id ) ) {
+		return $html;
+	}
+	$own_page = is_singular( 'product' ) && get_queried_object_id() === $id;
+	if ( 'woocommerce/product-price' === $name ) {
+		return $own_page ? '' : $html;
+	}
+	if ( 'woocommerce/product-button' === $name ) {
+		return sprintf( '<div class="wp-block-button wc-block-components-product-button"><a href="%s" class="wp-block-button__link wp-element-button">%s</a></div>', esc_url( get_permalink( $id ) ), esc_html( 'Get a quote' ) );
+	}
+	return superslice_render_quote_box( false, $id );
+}, 10, 3 );
 
 /* ---------- Where the box is placed, for the admin ---------- */
 

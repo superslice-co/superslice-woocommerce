@@ -1,0 +1,51 @@
+# Local WordPress + WooCommerce shop for building the plugin: http://localhost:8888 (admin / admin).
+# First run: docker compose -f dev/compose.yaml up -d && docker compose -f dev/compose.yaml run --rm setup
+name: ss-woo
+services:
+  db:
+    image: mariadb:11
+    environment:
+      MARIADB_ROOT_PASSWORD: root
+      MARIADB_DATABASE: wp
+      MARIADB_USER: wp
+      MARIADB_PASSWORD: wp
+    volumes: [db:/var/lib/mysql]
+  wp:
+    image: wordpress:php8.2-apache
+    depends_on: [db]
+    ports: ["8888:80"]
+    environment:
+      WORDPRESS_DB_HOST: db
+      WORDPRESS_DB_USER: wp
+      WORDPRESS_DB_PASSWORD: wp
+      WORDPRESS_DB_NAME: wp
+      WORDPRESS_DEBUG: "1"
+    volumes:
+      - wp:/var/www/html
+      - ../plugin:/var/www/html/wp-content/plugins/superslice
+  setup:
+    image: wordpress:cli-php8.2
+    profiles: [setup]
+    user: "33:33"
+    entrypoint: ["sh","-c","printf \"memory_limit=512M\\n\" > /tmp/m.ini; PHP_INI_SCAN_DIR=:/tmp exec \"$$@\"","--"]
+    depends_on: [wp]
+    environment:
+      WORDPRESS_DB_HOST: db
+      WORDPRESS_DB_USER: wp
+      WORDPRESS_DB_PASSWORD: wp
+      WORDPRESS_DB_NAME: wp
+    volumes:
+      - wp:/var/www/html
+      - ../plugin:/var/www/html/wp-content/plugins/superslice
+    command: >
+      sh -c "wp core is-installed || wp core install --url=http://localhost:8888 --title='Print Shop' --admin_user=admin --admin_password=admin --admin_email=dev@example.com --skip-email;
+      wp plugin is-installed woocommerce || wp plugin install woocommerce --activate;
+      wp option update woocommerce_store_address 'Jl. Sudirman 1';
+      wp option update woocommerce_currency USD;
+      wp option update woocommerce_onboarding_profile '{\"skipped\":true}' --format=json;
+      wp theme install storefront --activate || true;
+      wp wc product list --user=admin --format=count | grep -qv '^0$' || wp wc product create --user=admin --name='Custom 3D print' --type=simple --regular_price=0 --virtual=false;
+      wp rewrite structure '/%postname%/'"
+volumes:
+  db: {}
+  wp: {}

@@ -1,0 +1,12 @@
+{
+	"$schema": "https://schemas.wp.org/trunk/block.json",
+	"apiVersion": 3,
+	"name": "superslice/quote-box",
+	"title": "Superslice quote box",
+	"category": "widgets",
+	"icon": "products",
+	"description": "Shoppers upload a 3D file and get a price and print time.",
+	"keywords": [ "3d print", "quote", "price" ],
+	"textdomain": "superslice",
+	"editorScript": "file:./editor.js"
+}

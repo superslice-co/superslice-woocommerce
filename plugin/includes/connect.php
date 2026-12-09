@@ -10,6 +10,11 @@ function superslice_base64url( $bytes ) {
 	return rtrim( strtr( base64_encode( $bytes ), '+/', '-_' ), '=' ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- the PKCE challenge is base64url by definition
 }
 
+/** The shop's name as people read it: get_bloginfo() escapes for HTML, which would show up as &amp; in the console. */
+function superslice_shop_name() {
+	return mb_substr( wp_strip_all_tags( html_entity_decode( get_bloginfo( 'name' ), ENT_QUOTES, 'UTF-8' ) ), 0, 100 );
+}
+
 function superslice_connect_callback() {
 	return add_query_arg( 'action', 'superslice_connected', admin_url( 'admin-post.php' ) );
 }
@@ -21,7 +26,7 @@ function superslice_do_connect() {
 	set_transient( 'superslice_connect_' . $state, array( 'verifier' => $verifier, 'user' => get_current_user_id() ), SUPERSLICE_CONNECT_TTL );
 	$url = add_query_arg( array_map( 'rawurlencode', array(
 		'site'      => home_url(),
-		'name'      => wp_strip_all_tags( get_bloginfo( 'name' ) ),
+		'name'      => superslice_shop_name(),
 		'return'    => superslice_connect_callback(),
 		'state'     => $state,
 		'challenge' => superslice_base64url( hash( 'sha256', $verifier, true ) ),

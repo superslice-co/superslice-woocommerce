@@ -402,6 +402,7 @@ function superslice_export_steps() {
 		'prusa-slicer'   => __( 'In PrusaSlicer, choose File, Export, Export Config, then upload the .ini file.', 'superslice' ),
 		'creality-print' => __( 'In Creality Print, choose File, Export, Export Presets, then upload the file it saves.', 'superslice' ),
 		'elegoo-slicer'  => __( 'In ElegooSlicer, choose File, Export, Export Preset Bundle, then upload the file it saves.', 'superslice' ),
+		'orca-slicer'    => __( 'In OrcaSlicer, choose File, Export, Export Preset Bundle, then upload the file it saves.', 'superslice' ),
 	);
 }
 

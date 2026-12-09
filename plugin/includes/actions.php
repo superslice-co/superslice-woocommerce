@@ -340,7 +340,7 @@ function superslice_do_dismiss_guide() {
 
 /* ---------- The shop's own slicer profiles ---------- */
 
-const SUPERSLICE_PRESET_FILES = array( 'json', 'ini', 'zip', 'bbscfg', 'bbsflmt', 'elegoo_printer', 'elegoo_filament' );
+const SUPERSLICE_PRESET_FILES = array( 'json', 'ini', 'zip', 'bbscfg', 'bbsflmt', 'elegoo_printer', 'elegoo_filament', 'orca_printer', 'orca_filament' );
 
 function superslice_do_add_preset() {
 	$back = array( 'to' => superslice_url( 'superslice-presets' ) );

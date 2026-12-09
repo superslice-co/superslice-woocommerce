@@ -5,11 +5,12 @@ defined( 'ABSPATH' ) || exit;
 
 const SUPERSLICE_INFILLS = array( '10', '15', '20', '30', '50', '100' );
 
-// ponytail: verified on Bambu Studio; Creality Print and ElegooSlicer are OrcaSlicer forks with the same key, unprobed.
+// ponytail: verified on Bambu Studio; OrcaSlicer and its forks Creality Print and ElegooSlicer use the same key, unprobed.
 const SUPERSLICE_INFILL_KEY = array(
 	'bambu-studio'   => 'sparse_infill_density',
 	'creality-print' => 'sparse_infill_density',
 	'elegoo-slicer'  => 'sparse_infill_density',
+	'orca-slicer'    => 'sparse_infill_density',
 	'prusa-slicer'   => 'fill_density',
 );
 
@@ -19,6 +20,7 @@ function superslice_slicers() {
 		'prusa-slicer'   => array( 'label' => 'PrusaSlicer', 'hint' => __( 'For Prusa and many other printers', 'superslice' ) ),
 		'creality-print' => array( 'label' => 'Creality Print', 'hint' => __( 'For Creality printers', 'superslice' ) ),
 		'elegoo-slicer'  => array( 'label' => 'ElegooSlicer', 'hint' => __( 'For Elegoo printers', 'superslice' ) ),
+		'orca-slicer'    => array( 'label' => 'OrcaSlicer', 'hint' => __( 'For Voron, Qidi and many other printers', 'superslice' ) ),
 	);
 }
 

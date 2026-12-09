@@ -14,7 +14,7 @@ Instant 3D print quotes on your WooCommerce store. Shoppers upload a 3D file and
 
 Superslice puts a quote box on your shop. A shopper uploads an STL or 3MF file, picks a material and colour, and gets a price and print time in under a minute. The price comes from slicing the file in a real slicer with your printers and materials, then applying your own prices. The shopper adds the quote to the cart and checks out like any other product.
 
-* Bambu Studio, PrusaSlicer, Creality Print and ElegooSlicer.
+* Bambu Studio, PrusaSlicer, Creality Print, ElegooSlicer and OrcaSlicer.
 * Your printers, nozzle sizes, materials and colours.
 * Prices per gram, per hour, per order or as a margin, with different amounts per printer, nozzle, material or colour.
 * Upload your own slicer profiles so quotes match how you print.

@@ -61,3 +61,9 @@ td > .superslice-choose:first-child { margin-left: 0; }
 .superslice-fields .superslice-check { flex-direction: row; align-items: center; min-height: 40px; margin-top: 22px; }
 .superslice-fields .superslice-file { grid-column: span 2; }
 .superslice-wrap .tablenav.top { height: auto; margin: 12px 0 8px; }
+.superslice-cases { margin: 8px 0 4px; padding: 8px 12px; background: #f6f7f7; border-radius: 4px; display: grid; gap: 6px; }
+.superslice-cases p { margin: 0; }
+.superslice-case { display: grid; grid-template-columns: 4fr 1fr 32px; gap: 12px; align-items: center; }
+.superslice-case select, .superslice-case input { width: 100%; max-width: none; margin: 0; }
+.superslice-error { color: #b32d2e; }
+.superslice-wrap h4 { margin: 16px 0 4px; }

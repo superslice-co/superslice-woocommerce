@@ -1,26 +1,23 @@
 <?php
-// Options: superslice_connection, superslice_setup (mirrors the Shopify app's ShopSetup), superslice_pricing.
+// The shop's setup (option superslice_setup, mirroring the Shopify app's ShopSetup) and its prices (the API's /v1/pricing).
 defined( 'ABSPATH' ) || exit;
 
-const SUPERSLICE_BASIS = array(
-	'gram'    => 'Per gram of material',
-	'hour'    => 'Per hour of printing',
-	'order'   => 'Once per order',
-	'percent' => 'Percent on top',
-);
-
-function superslice_connection() {
-	$c = get_option( 'superslice_connection' );
-	return is_array( $c ) && ! empty( $c['api_key'] ) ? $c : null;
+function superslice_basis() {
+	return array(
+		'gram'    => __( 'Per gram of material', 'superslice' ),
+		'hour'    => __( 'Per hour of printing', 'superslice' ),
+		'order'   => __( 'Once per order', 'superslice' ),
+		'percent' => __( 'Percent on top', 'superslice' ),
+	);
 }
 
 function superslice_setup_defaults() {
 	return array(
 		'slicers'         => array(),
-		'printers'        => array(), // [ { slicer, preset, nozzle } ]
-		'materials'       => array(), // [ { label, slicer, printer, filament } ], one per printer that prints it
+		'printers'        => array(), // [ { slicer, preset, id? } ]; id for a printer profile the shop uploaded
+		'materials'       => array(), // [ { label, slicer, printer, printer_id, filament, filament_id } ], one per printer that prints it
 		'material_info'   => array(), // label => { name, colours: [ { name, hex } ] }
-		'choices'         => array( 'printer' => false, 'nozzle' => false, 'quality' => false, 'infill' => false, 'supports' => 'auto' ),
+		'choices'         => array( 'printer' => false, 'nozzle' => false, 'quality' => false, 'infill' => false, 'supports' => 'auto', 'plate' => false, 'size' => false ),
 		'file_settings'   => 'shop',
 		'print_settings'  => array( 'quality' => '', 'qualities' => array(), 'infill' => '', 'infills' => array(), 'support_style' => 'preset', 'build_plate_only' => false ),
 		'quotes_per_hour' => 30,
@@ -42,12 +39,8 @@ function superslice_setup() {
 }
 
 function superslice_update_setup( array $patch ) {
+	$patch['saved_at'] = microtime( true );
 	update_option( 'superslice_setup', array_merge( superslice_setup(), $patch ), false );
-}
-
-function superslice_pricing() {
-	$p = get_option( 'superslice_pricing' );
-	return array_merge( array( 'minimum' => '0', 'lines' => array() ), is_array( $p ) ? $p : array() );
 }
 
 function superslice_currency() {
@@ -62,7 +55,33 @@ function superslice_url( $slug = 'superslice', $args = array() ) {
 	return add_query_arg( array_merge( array( 'page' => $slug ), $args ), admin_url( 'admin.php' ) );
 }
 
-// The same sum the API runs on a finished slice, without per-printer amounts.
+/* ---------- Prices ---------- */
+
+/** The shop's prices as the API holds them, null before any are saved, or a WP_Error. */
+function superslice_pricing() {
+	$r = superslice_get( '/v1/pricing' );
+	return is_wp_error( $r ) ? $r : $r['data'];
+}
+
+/**
+ * Saves prices in the shop's currency. Pricing an org switched off in the console stays off: that is the owner's
+ * call. A shop that never set prices starts with it on, since the quote box needs it.
+ */
+function superslice_save_pricing_lines( $minimum, array $lines ) {
+	$saved = superslice_pricing();
+	$r     = superslice_api( 'PUT', '/v1/pricing', array(
+		'enabled'  => is_array( $saved ) ? (bool) $saved['enabled'] : true,
+		'currency' => superslice_currency(),
+		'minimum'  => $minimum,
+		'lines'    => array_map( 'superslice_request_line', $lines ),
+	) );
+	if ( ! is_wp_error( $r ) ) {
+		delete_transient( 'superslice_offer' );
+	}
+	return $r;
+}
+
+/** The same sum the API runs on a finished slice, without per-printer amounts. */
 function superslice_sample_price( array $pricing, $grams = 50, $hours = 3 ) {
 	$qty  = array( 'gram' => $grams, 'hour' => $hours, 'order' => 1 );
 	$base = 0.0;
@@ -86,52 +105,81 @@ function superslice_money( $amount ) {
 
 function superslice_duration( $seconds ) {
 	$m = (int) round( $seconds / 60 );
-	return $m >= 60 ? sprintf( '%d h %02d min', intdiv( $m, 60 ), $m % 60 ) : $m . ' min';
+	/* translators: 1: hours, 2: minutes */
+	return $m >= 60 ? sprintf( __( '%1$d h %2$02d min', 'superslice' ), intdiv( $m, 60 ), $m % 60 ) : sprintf( __( '%d min', 'superslice' ), $m );
 }
 
-// One entry per printer and nozzle that prints the material, as the Shopify app stores them.
-function superslice_materials_for( array $printers, array $labels ) {
-	$out = array();
-	foreach ( $labels as $label ) {
-		foreach ( $printers as $p ) {
-			$out[] = array(
-				'label'    => $label,
-				'slicer'   => $p['slicer'],
-				'printer'  => $p['preset'] . ' ' . $p['nozzle'] . ' nozzle',
-				'filament' => $label . ' @' . $p['preset'],
-			);
-		}
-	}
-	return $out;
-}
+/* ---------- What the setup offers ---------- */
 
 function superslice_material_labels( array $setup ) {
 	return array_values( array_unique( wp_list_pluck( $setup['materials'], 'label' ) ) );
 }
 
-// Printers by model, each with its nozzle sizes, smallest first.
+function superslice_shopper_name( array $setup, $label ) {
+	return ! empty( $setup['material_info'][ $label ]['name'] ) ? $setup['material_info'][ $label ]['name'] : $label;
+}
+
+/** Materials by label, in the order the copartner picked them, each with its ways: { printer (label), nozzle, material }. */
+function superslice_group( array $materials ) {
+	$by = array();
+	foreach ( $materials as $m ) {
+		$by[ $m['label'] ][] = array( 'printer' => superslice_printer_label( $m['printer'] ), 'nozzle' => superslice_nozzle_of( $m['printer'] ), 'material' => $m );
+	}
+	return $by;
+}
+
+/** Printers by model, each with its nozzle sizes, smallest first. */
 function superslice_printer_models( array $printers ) {
 	$by = array();
 	foreach ( $printers as $p ) {
-		$k = $p['slicer'] . '|' . $p['preset'];
+		$label = superslice_printer_label( $p['preset'] );
+		$k     = $p['slicer'] . '|' . $label;
 		if ( ! isset( $by[ $k ] ) ) {
-			$by[ $k ] = array( 'slicer' => $p['slicer'], 'label' => $p['preset'], 'nozzles' => array() );
+			$by[ $k ] = array( 'slicer' => $p['slicer'], 'label' => $label, 'own' => ! empty( $p['id'] ), 'nozzles' => array() );
 		}
-		$by[ $k ]['nozzles'][] = $p['nozzle'];
+		$by[ $k ]['nozzles'][] = superslice_nozzle_of( $p['preset'] );
 		sort( $by[ $k ]['nozzles'], SORT_NUMERIC );
 	}
 	return array_values( $by );
 }
 
-// A printer choice needs two printers, a nozzle choice two sizes on one printer.
+/** A printer choice needs two printers for a material, a nozzle choice two sizes, a plate choice a printer with two plates. */
 function superslice_possible_choices( array $setup ) {
-	$models = superslice_printer_models( $setup['printers'] );
-	$sizes  = array_filter( $models, function ( $m ) {
-		return count( $m['nozzles'] ) > 1;
-	} );
-	return array( 'printer' => count( $models ) > 1, 'nozzle' => (bool) $sizes );
+	$can = array( 'printer' => false, 'nozzle' => false, 'plate' => false );
+	foreach ( superslice_group( $setup['materials'] ) as $ways ) {
+		$can['printer'] = $can['printer'] || count( array_unique( wp_list_pluck( $ways, 'printer' ) ) ) > 1;
+		$can['nozzle']  = $can['nozzle'] || count( array_unique( wp_list_pluck( $ways, 'nozzle' ) ) ) > 1;
+	}
+	$plates = array();
+	foreach ( $setup['printers'] as $p ) {
+		if ( ! isset( $plates[ $p['slicer'] ] ) ) {
+			$plates[ $p['slicer'] ] = superslice_printer_plates( $p['slicer'] );
+		}
+		$preset       = empty( $p['id'] ) ? $p['preset'] : null;
+		$can['plate'] = $can['plate'] || ( $preset && isset( $plates[ $p['slicer'] ][ $preset ] ) && count( $plates[ $p['slicer'] ][ $preset ] ) > 1 );
+	}
+	return $can;
+}
+
+/** The infill values shoppers may pick, and the one their list starts on. */
+function superslice_infill_offer( array $print ) {
+	$infills = $print['infills'] ? array_values( array_intersect( SUPERSLICE_INFILLS, $print['infills'] ) ) : SUPERSLICE_INFILLS;
+	$start   = $print['infill'] && in_array( $print['infill'], $infills, true ) ? $print['infill'] : ( in_array( '15', $infills, true ) ? '15' : $infills[0] );
+	return array( 'infills' => $infills, 'infill' => $start );
 }
 
 function superslice_quote_page_live( array $setup ) {
 	return $setup['quote_page_id'] && 'publish' === get_post_status( $setup['quote_page_id'] );
+}
+
+/* ---------- Problems a shopper hit that the shop can fix, for Home ---------- */
+
+function superslice_note_problem( $message ) {
+	update_option( 'superslice_problem', array( 'message' => (string) $message, 'at' => time() ), false );
+}
+
+function superslice_clear_problem() {
+	if ( get_option( 'superslice_problem' ) ) {
+		delete_option( 'superslice_problem' );
+	}
 }

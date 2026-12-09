@@ -189,7 +189,9 @@ function superslice_step_printer( array $setup ) {
 		foreach ( $models as $i => $p ) {
 			$presets = wp_list_pluck( $p['nozzles'], 'preset' );
 			$mine    = array_values( array_intersect( $presets, $chosen ) );
-			$sizes   = $mine ? $mine : array( $p['default_preset'] );
+			// Only ticked printers pre-tick a nozzle: a box ticked on every row sends a field per printer, and OrcaSlicer's
+			// list alone would pass PHP's max_input_vars (1000), dropping later printers. Saving falls back to the default.
+			$sizes   = $mine;
 			printf( '<tr><td><label><input type="checkbox" name="printers[%s][%d]" value="1" %s> %s</label>%s</td><td>', esc_attr( $sid ), (int) $i, checked( (bool) $mine, true, false ), esc_html( $p['label'] ), $p['own_id'] ? ' <span class="superslice-muted">' . esc_html__( 'Your own profile', 'superslice' ) . '</span>' : '' );
 			foreach ( $p['nozzles'] as $n ) {
 				printf( '<label style="margin-right:12px"><input type="checkbox" name="nozzles[%s][%d][]" value="%s" %s> %s mm</label>', esc_attr( $sid ), (int) $i, esc_attr( $n['preset'] ), checked( in_array( $n['preset'], $sizes, true ), true, false ), esc_html( $n['size'] ) );

@@ -37,3 +37,6 @@
 .superslice-result strong { font-size: 20px; }
 .superslice-connect { text-align: center; max-width: 560px; margin: 48px auto; padding: 24px 12px; }
 .superslice-linkbtn { background: none; border: 0; padding: 0; color: #b32d2e; text-decoration: underline; cursor: pointer; }
+.superslice-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.superslice-actions form { margin: 0; }
+.superslice-actions label { display: inline-flex; align-items: center; gap: 6px; }

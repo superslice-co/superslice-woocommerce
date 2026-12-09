@@ -172,7 +172,7 @@ function superslice_page_quotes() {
 	echo '</div>';
 	superslice_card_end();
 
-	echo '<form method="get"><input type="hidden" name="page" value="superslice-quotes"><p class="superslice-muted">';
+	echo '<form method="get"><input type="hidden" name="page" value="superslice-quotes"><p class="superslice-muted superslice-actions">';
 	foreach ( array(
 		'show'   => array( 'Show', array( 'all' => 'All quotes', 'shoppers' => 'From shoppers', 'tests' => 'Your test quotes' ) ),
 		'status' => array( 'Status', array( 'all' => 'Any status', 'priced' => 'Priced', 'failed' => "Couldn't price" ) ),

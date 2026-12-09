@@ -138,7 +138,7 @@ function superslice_page_prices() {
 		printf( '<button class="button-link-delete" name="op" value="remove:%d" formnovalidate aria-label="%s"><span class="dashicons dashicons-trash"></span></button></div>', (int) $i, esc_attr( 'Remove ' . $l['name'] ) );
 		echo '<p class="description" style="margin-top:-6px">' . esc_html( SUPERSLICE_BASIS[ $l['basis'] ]['help'] ) . '</p>';
 	}
-	echo '<p>';
+	echo '<p class="superslice-actions">';
 	$names = wp_list_pluck( $p['lines'], 'name' );
 	foreach ( superslice_extras() as $key => $x ) {
 		if ( ! in_array( $x['name'], $names, true ) ) {

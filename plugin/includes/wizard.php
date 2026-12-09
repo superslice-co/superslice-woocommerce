@@ -307,7 +307,7 @@ function superslice_step_done( array $setup ) {
 		echo ' ';
 	}
 	echo '</p><p><strong>Prices</strong><br>A 50 g print that takes 3 hours costs ' . superslice_money( superslice_sample_price( superslice_pricing() ) ) . '.</p><hr>';
-	echo '<h3>Last step: put the quote box on your shop</h3><p>The button makes a page called "Get a 3D print quote" with the quote box on it. You can change its title, add it to your menu, or place the quote box on any other page.</p><p>';
+	echo '<h3>Last step: put the quote box on your shop</h3><p>The button makes a page called "Get a 3D print quote" with the quote box on it. You can change its title, add it to your menu, or place the quote box on any other page.</p><p class="superslice-actions">';
 	superslice_form( 'create_page', array(), array( 'style' => 'display:inline' ) );
 	echo '<button class="button button-primary">Create my quote page</button></form> ';
 	echo '<a class="button" href="' . esc_url( superslice_url( 'superslice-quote-box' ) . '#superslice-test' ) . '">Try a test quote first</a> ';

@@ -21,12 +21,16 @@ function superslice_menu() {
 	foreach ( superslice_pages() as $slug => $page ) {
 		add_submenu_page( 'superslice', wp_strip_all_tags( html_entity_decode( $page[0] ) ), $page[0], SUPERSLICE_CAP, $slug, $page[1] );
 	}
-	// The wizard is reached from Home, so it has a page but no menu entry.
-	add_submenu_page( 'options.php', 'Set up quoting', 'Set up quoting', SUPERSLICE_CAP, 'superslice-setup', 'superslice_page_setup' );
+	add_submenu_page( 'superslice', 'Set up quoting', 'Set up quoting', SUPERSLICE_CAP, 'superslice-setup', 'superslice_page_setup' );
 }
 
-add_filter( 'parent_file', function ( $parent ) {
-	return 'superslice-setup' === superslice_current_page() ? 'superslice' : $parent;
+// The wizard is reached from Home, so it keeps its page but loses its menu entry. Removing it any earlier than
+// admin_head also drops the page itself, and WordPress then refuses the URL.
+add_action( 'admin_head', function () {
+	remove_submenu_page( 'superslice', 'superslice-setup' );
+} );
+add_filter( 'submenu_file', function ( $file ) {
+	return 'superslice-setup' === superslice_current_page() ? 'superslice' : $file;
 } );
 add_filter( 'submenu_file', function ( $file ) {
 	return 'superslice-setup' === superslice_current_page() ? 'superslice' : $file;

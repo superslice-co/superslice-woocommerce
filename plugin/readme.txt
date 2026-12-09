@@ -1,0 +1,65 @@
+=== Superslice ===
+Contributors: superslice
+Tags: 3d printing, quote, woocommerce, slicer, stl
+Requires at least: 6.4
+Tested up to: 7.2
+Requires PHP: 7.4
+Stable tag: 0.1.0
+License: GPLv2 or later
+License URI: https://www.gnu.org/licenses/gpl-2.0.html
+
+Instant 3D print quotes on your WooCommerce store. Shoppers upload a 3D file and see a price and print time.
+
+== Description ==
+
+Superslice puts a quote box on your shop. A shopper uploads an STL or 3MF file, picks a material and colour, and gets a price and print time in under a minute. The price comes from slicing the file in a real slicer with your printers and materials, then applying your own prices. The shopper adds the quote to the cart and checks out like any other product.
+
+* Bambu Studio, PrusaSlicer, Creality Print and ElegooSlicer.
+* Your printers, nozzle sizes, materials and colours.
+* Prices per gram, per hour, per order or as a margin, with different amounts per printer, nozzle, material or colour.
+* Upload your own slicer profiles so quotes match how you print.
+* Put the quote box on its own page, on product pages, or anywhere with a block or the `[superslice_quote_box]` shortcode.
+
+You need a Superslice account. The free plan includes quotes every month, and you can make an account while connecting the plugin.
+
+== External services ==
+
+This plugin needs Superslice (https://superslice.co) to work. Superslice slices the shopper's 3D file and prices it with your settings.
+
+What is sent, and when:
+
+* When you connect your shop: your site address and site title.
+* When a shopper or you ask for a quote: the uploaded 3D file, the print choices (material, colour, printer, nozzle size, build plate, quality, infill, supports and size) and your site address.
+* When you change your setup: your prices, and any slicer profiles you upload.
+* When you open the Superslice pages in WordPress: requests for your plan, usage, quotes and the printers and materials Superslice supports.
+
+Nothing about the shopper themselves is sent: no name, email address or IP address.
+
+The service is provided by Superslice. Terms of Use: https://superslice.co/terms. Privacy Policy: https://superslice.co/privacy.
+
+== Installation ==
+
+1. Install and activate WooCommerce.
+2. Install and activate Superslice.
+3. Open Superslice in the WordPress menu and choose Connect to Superslice.
+4. Answer the four setup questions: slicer, printers, materials and prices.
+5. Add the quote box to your shop.
+
+== Frequently Asked Questions ==
+
+= Which files can shoppers upload? =
+
+STL and 3MF files.
+
+= Can a shopper change the price? =
+
+No. The cart price always comes from the quote Superslice worked out, never from the shopper's browser.
+
+= What happens to uploaded files? =
+
+The file a shopper orders is kept in your uploads folder so you can download it from the order. Superslice keeps its copy as its Privacy Policy describes.
+
+== Changelog ==
+
+= 0.1.0 =
+* First release.

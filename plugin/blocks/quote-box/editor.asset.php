@@ -1,2 +1,2 @@
 <?php
-return array( 'dependencies' => array( 'wp-blocks', 'wp-element', 'wp-block-editor' ), 'version' => SUPERSLICE_VERSION );
+return array( 'dependencies' => array( 'wp-blocks', 'wp-element', 'wp-block-editor', 'wp-i18n' ), 'version' => SUPERSLICE_VERSION );

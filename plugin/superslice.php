@@ -75,7 +75,7 @@ function superslice_boot() {
 			superslice_install();
 		}
 	} );
-	foreach ( array( 'api', 'catalogue', 'data', 'pricing', 'quote', 'connect', 'storefront', 'admin', 'actions', 'wizard', 'pages', 'pages-settings' ) as $file ) {
+	foreach ( array( 'api', 'catalogue', 'data', 'pricing', 'quote', 'connect', 'cleanup', 'storefront', 'admin', 'actions', 'wizard', 'pages', 'pages-settings' ) as $file ) {
 		require_once SUPERSLICE_DIR . 'includes/' . $file . '.php';
 	}
 }

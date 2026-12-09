@@ -24,12 +24,11 @@ $wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}superslice_limits" ); // phpc
 // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- transients have no API to delete by prefix
 $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", $wpdb->esc_like( '_transient_superslice_' ) . '%', $wpdb->esc_like( '_transient_timeout_superslice_' ) . '%' ) );
 
-$superslice_uploads = wp_upload_dir( null, false );
-$superslice_dir     = trailingslashit( $superslice_uploads['basedir'] ) . 'superslice';
-if ( is_dir( $superslice_dir ) ) {
-	require_once ABSPATH . 'wp-admin/includes/file.php';
-	if ( WP_Filesystem() ) {
-		global $wp_filesystem;
-		$wp_filesystem->delete( $superslice_dir, true );
-	}
+// Files that orders still reference stay, so shops can print them after the plugin is gone.
+require_once __DIR__ . '/includes/cleanup.php';
+if ( ! superslice_delete_files( 0 ) ) {
+	$superslice_dir = trailingslashit( wp_upload_dir( null, false )['basedir'] ) . 'superslice';
+	wp_delete_file( $superslice_dir . '/index.php' );
+	wp_delete_file( $superslice_dir . '/.htaccess' );
+	@rmdir( $superslice_dir ); // phpcs:ignore WordPress.PHP.NoSilencedErrors, WordPress.WP.AlternativeFunctions -- nothing left to keep
 }

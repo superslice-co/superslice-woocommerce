@@ -1,0 +1,41 @@
+name: release
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        php: ['7.4', '8.3']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          coverage: none
+      - run: find plugin -name '*.php' -print0 | xargs -0 -n1 php -l
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: lint
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Versions match the tag
+        run: |
+          v="${GITHUB_REF_NAME#v}"
+          grep -q "^ \* Version: *$v$" plugin/superslice.php
+          grep -q "'SUPERSLICE_VERSION', '$v'" plugin/superslice.php
+          grep -q "^Stable tag: $v$" plugin/readme.txt
+          grep -q "^= $v =$" plugin/readme.txt
+      - name: Zip
+        run: cp -r plugin superslice && zip -qr superslice.zip superslice -x '*.DS_Store'
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" superslice.zip --title "$GITHUB_REF_NAME" --generate-notes

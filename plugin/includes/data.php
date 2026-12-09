@@ -25,6 +25,7 @@ function superslice_setup_defaults() {
 		'test_quoted_at'  => null,
 		'guide_dismissed' => false,
 		'quote_page_id'   => 0,
+		'review'          => false, // set when the shop moved to another organisation; cleared when printers are saved again
 	);
 }
 
@@ -39,6 +40,9 @@ function superslice_setup() {
 }
 
 function superslice_update_setup( array $patch ) {
+	if ( isset( $patch['printers'] ) && ! isset( $patch['review'] ) ) {
+		$patch['review'] = false;
+	}
 	$patch['saved_at'] = microtime( true );
 	update_option( 'superslice_setup', array_merge( superslice_setup(), $patch ), false );
 }

@@ -69,6 +69,9 @@ function superslice_page_home() {
 			$issues[] = array( __( "You're close to this month's quote limit.", 'superslice' ), __( 'See usage', 'superslice' ), superslice_url( 'superslice-plan' ) );
 		}
 	}
+	if ( $setup['review'] ) {
+		$issues[] = array( __( 'This shop now uses a different Superslice organisation, so your uploaded profiles are gone. Look over your printers and materials.', 'superslice' ), __( 'Check printers', 'superslice' ), superslice_url( 'superslice-printers' ) );
+	}
 	$problem = get_option( 'superslice_problem' );
 	if ( is_array( $problem ) ) {
 		/* translators: %s: what Superslice said */

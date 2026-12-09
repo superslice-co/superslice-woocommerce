@@ -56,8 +56,18 @@ function superslice_connected_callback() {
 		if ( is_wp_error( $r ) ) {
 			superslice_flash( 'error', 400 === superslice_error_status( $r ) ? $expired : superslice_api_message( $r ) );
 		} else {
+			$old = superslice_connection();
 			update_option( 'superslice_connection', array( 'api_key' => $r['api_key'], 'org' => $r['org'], 'connected_at' => time() ), false );
 			superslice_forget_cache();
+			if ( $old && $old['api_key'] !== $r['api_key'] ) {
+				// The old key would keep working for an organisation this shop no longer belongs to. Failing to revoke it changes nothing here.
+				if ( empty( $old['revoked'] ) ) {
+					superslice_api( 'DELETE', '/woocommerce/site', null, null, $old['api_key'] );
+				}
+				if ( isset( $old['org']['id'], $r['org']['id'] ) && $old['org']['id'] !== $r['org']['id'] ) {
+					superslice_drop_own_profiles();
+				}
+			}
 		}
 	}
 	wp_safe_redirect( superslice_url() );
@@ -75,6 +85,22 @@ function superslice_do_disconnect() {
 	delete_option( 'superslice_connection' );
 	superslice_forget_cache();
 	return array( 'to' => superslice_url() );
+}
+
+/** Another organisation doesn't have this one's uploaded profiles, so the setup forgets them and asks to be looked over. */
+function superslice_drop_own_profiles() {
+	$setup    = superslice_setup();
+	$printers = array_values( array_filter( $setup['printers'], function ( $p ) {
+		return empty( $p['id'] );
+	} ) );
+	$materials = array_values( array_filter( $setup['materials'], function ( $m ) {
+		return empty( $m['printer_id'] ) && empty( $m['filament_id'] );
+	} ) );
+	$patch = array( 'printers' => $printers, 'materials' => $materials, 'review' => true );
+	if ( ! $printers || ! $materials ) {
+		$patch['completed_at'] = null;
+	}
+	superslice_update_setup( $patch );
 }
 
 /** Drops what was read with the old key: another organisation may have other prices and profiles. */

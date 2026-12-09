@@ -340,13 +340,15 @@ function superslice_do_dismiss_guide() {
 
 /* ---------- The shop's own slicer profiles ---------- */
 
+// The API takes preset files up to 1,000,000 bytes (LIMITS.fileBytes in superslice-api); a bigger one would only come back as a 413.
+const SUPERSLICE_PRESET_BYTES = 1000000;
 const SUPERSLICE_PRESET_FILES = array( 'json', 'ini', 'zip', 'bbscfg', 'bbsflmt', 'elegoo_printer', 'elegoo_filament', 'orca_printer', 'orca_filament' );
 
 function superslice_do_add_preset() {
 	$back = array( 'to' => superslice_url( 'superslice-presets' ) );
-	$file = superslice_uploaded( 'file', SUPERSLICE_PRESET_FILES, 20 * MB_IN_BYTES );
+	$file = superslice_uploaded( 'file', SUPERSLICE_PRESET_FILES, SUPERSLICE_PRESET_BYTES );
 	if ( ! is_array( $file ) ) {
-		return $back + array( 'flash' => array( 'error', 'too_big' === $file ? __( 'That file is too big. Export just the profiles you need and try again.', 'superslice' ) : __( 'Choose a profile file to upload.', 'superslice' ) ) );
+		return $back + array( 'flash' => array( 'error', 'too_big' === $file ? __( 'That file is over 1 MB. Export just the profiles you need and try again.', 'superslice' ) : __( 'Choose a profile file to upload.', 'superslice' ) ) );
 	}
 	$form = array( 'file' => array( $file['name'], $file['bytes'] ) );
 	// PrusaSlicer's .ini files name their slicer; every other file needs it picked.
@@ -360,7 +362,7 @@ function superslice_do_add_preset() {
 		if ( 'plan_limit_reached' === $code ) {
 			$msg = __( "Your plan can't hold more profiles. Delete one, or change plan, then try again.", 'superslice' );
 		} elseif ( 413 === $status ) {
-			$msg = __( 'That file is too big. Export just the profiles you need and try again.', 'superslice' );
+			$msg = __( 'That file is over 1 MB. Export just the profiles you need and try again.', 'superslice' );
 		} elseif ( 409 === $status ) {
 			$msg = __( 'You already have a profile with that name. Delete the old one first, or rename it in your slicer.', 'superslice' );
 		} elseif ( 400 === $status ) {

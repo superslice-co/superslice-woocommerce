@@ -8,7 +8,7 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2026-12-09T14:40:33+00:00\n"
+"POT-Creation-Date: 2026-12-09T14:41:37+00:00\n"
 "Project-Id-Version: Superslice 1.0.2\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/superslice\n"
 "X-Domain: superslice\n"
@@ -104,34 +104,34 @@ msgstr ""
 msgid "Your quote page is ready. Shoppers can open it now."
 msgstr ""
 
-#: includes/actions.php:349
-#: includes/actions.php:363
-msgid "That file is too big. Export just the profiles you need and try again."
+#: includes/actions.php:351
+#: includes/actions.php:365
+msgid "That file is over 1 MB. Export just the profiles you need and try again."
 msgstr ""
 
-#: includes/actions.php:349
+#: includes/actions.php:351
 msgid "Choose a profile file to upload."
 msgstr ""
 
-#: includes/actions.php:361
+#: includes/actions.php:363
 msgid "Your plan can't hold more profiles. Delete one, or change plan, then try again."
 msgstr ""
 
-#: includes/actions.php:365
+#: includes/actions.php:367
 msgid "You already have a profile with that name. Delete the old one first, or rename it in your slicer."
 msgstr ""
 
-#: includes/actions.php:367
+#: includes/actions.php:369
 msgid "We couldn't read that file. In your slicer, export the printer, filament or print settings profile and upload the file it saves."
 msgstr ""
 
 #. translators: %s: profile names
-#: includes/actions.php:375
+#: includes/actions.php:377
 #, php-format
 msgid "Added %s. We're checking it now."
 msgstr ""
 
-#: includes/actions.php:397
+#: includes/actions.php:399
 msgid "Profile deleted."
 msgstr ""
 

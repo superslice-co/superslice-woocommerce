@@ -493,31 +493,54 @@ function superslice_order_lines( array $price, $quantity ) {
 
 /* ---------- Limits and files ---------- */
 
-/** True and counted when every key is under its limit for the last hour; nothing is counted otherwise. */
+/**
+ * True and counted when every bucket is under its limit for this clock hour; nothing is counted otherwise. The count is
+ * one atomic upsert per bucket, so parallel requests can't both slip under the cap.
+ */
 function superslice_allow( array $limits ) {
-	$now  = time();
-	$hits = array();
-	foreach ( $limits as $key => $max ) {
-		$times = array_filter( (array) get_transient( $key ), function ( $t ) use ( $now ) {
-			return $now - $t < HOUR_IN_SECONDS;
-		} );
-		if ( count( $times ) >= $max ) {
-			return false;
+	global $wpdb;
+	$hour  = (int) floor( time() / HOUR_IN_SECONDS );
+	$taken = array();
+	$ok    = true;
+	foreach ( $limits as $bucket => $max ) {
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- an atomic counter has no WordPress API
+		$wpdb->query( $wpdb->prepare( "INSERT INTO {$wpdb->prefix}superslice_limits (bucket, hour, n) VALUES (%s, %d, LAST_INSERT_ID(1)) ON DUPLICATE KEY UPDATE n = LAST_INSERT_ID(n + 1)", $bucket, $hour ) );
+		$n = (int) $wpdb->get_var( 'SELECT LAST_INSERT_ID()' );
+		// phpcs:enable
+		$taken[] = $bucket;
+		if ( $n > $max ) {
+			$ok = false;
+			break;
 		}
-		$hits[ $key ] = $times;
 	}
-	foreach ( $hits as $key => $times ) {
-		$times[] = $now;
-		set_transient( $key, array_values( $times ), HOUR_IN_SECONDS );
+	if ( ! $ok ) {
+		foreach ( $taken as $bucket ) {
+			$wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->prefix}superslice_limits SET n = n - 1 WHERE bucket = %s AND hour = %d", $bucket, $hour ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		}
 	}
-	return true;
+	return $ok;
+}
+
+/** A visitor's bucket: the address, or for IPv6 its /64, since one subscriber holds a whole /64 and can rotate within it. */
+function superslice_visitor_bucket( $ip ) {
+	$bin = filter_var( $ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6 ) ? inet_pton( $ip ) : false;
+	if ( false !== $bin ) {
+		$ip = bin2hex( substr( $bin, 0, 8 ) );
+	}
+	return 'v' . md5( $ip );
 }
 
 /** Caps the files one visitor and the whole shop price per hour, so a few visitors can't spend the month's quotes. */
 function superslice_allow_quote( $per_shop ) {
 	$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
-	return superslice_allow( array( 'superslice_rl_' . md5( $ip ) => 10, 'superslice_rl_shop' => $per_shop ) );
+	return superslice_allow( array( superslice_visitor_bucket( $ip ) => 10, 'shop' => $per_shop ) );
 }
+
+/** Drops counts of hours gone by. */
+add_action( 'superslice_daily', function () {
+	global $wpdb;
+	$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->prefix}superslice_limits WHERE hour < %d", (int) floor( time() / HOUR_IN_SECONDS ) - 1 ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+} );
 
 function superslice_upload_dir() {
 	$dir = trailingslashit( wp_upload_dir()['basedir'] ) . 'superslice';

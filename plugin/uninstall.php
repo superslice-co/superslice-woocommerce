@@ -16,7 +16,11 @@ foreach ( array( 'superslice_connection', 'superslice_setup', 'superslice_proble
 	delete_option( $superslice_option );
 }
 
+wp_clear_scheduled_hook( 'superslice_daily' );
+delete_option( 'superslice_version' );
+
 global $wpdb;
+$wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}superslice_limits" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseSchema.DirectQuery -- our own table
 // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- transients have no API to delete by prefix
 $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", $wpdb->esc_like( '_transient_superslice_' ) . '%', $wpdb->esc_like( '_transient_timeout_superslice_' ) . '%' ) );
 

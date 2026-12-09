@@ -42,13 +42,39 @@ add_action( 'init', function () {
 	load_plugin_textdomain( 'superslice', false, dirname( plugin_basename( __FILE__ ) ) . '/languages' );
 } );
 
+register_activation_hook( __FILE__, 'superslice_install' );
+register_deactivation_hook( __FILE__, function () {
+	wp_clear_scheduled_hook( 'superslice_daily' );
+} );
+
 add_action( 'plugins_loaded', 'superslice_boot' );
+
+/** Creates the rate-limit table and the daily job; runs on activation and whenever the plugin's version changes. */
+function superslice_install() {
+	global $wpdb;
+	require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+	dbDelta( "CREATE TABLE {$wpdb->prefix}superslice_limits (
+  bucket varchar(40) NOT NULL,
+  hour int(10) unsigned NOT NULL,
+  n int(10) unsigned NOT NULL DEFAULT 0,
+  PRIMARY KEY  (bucket,hour)
+) {$wpdb->get_charset_collate()};" );
+	if ( ! wp_next_scheduled( 'superslice_daily' ) ) {
+		wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', 'superslice_daily' );
+	}
+	update_option( 'superslice_version', SUPERSLICE_VERSION, true );
+}
 
 function superslice_boot() {
 	if ( ! class_exists( 'WooCommerce' ) ) {
 		add_action( 'admin_notices', 'superslice_missing_woocommerce_notice' );
 		return;
 	}
+	add_action( 'init', function () {
+		if ( get_option( 'superslice_version' ) !== SUPERSLICE_VERSION ) {
+			superslice_install();
+		}
+	} );
 	foreach ( array( 'api', 'catalogue', 'data', 'pricing', 'quote', 'connect', 'storefront', 'admin', 'actions', 'wizard', 'pages', 'pages-settings' ) as $file ) {
 		require_once SUPERSLICE_DIR . 'includes/' . $file . '.php';
 	}

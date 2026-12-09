@@ -4,7 +4,7 @@ Tags: 3d printing, quote, woocommerce, slicer, stl
 Requires at least: 6.4
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.2
+Stable tag: 1.0.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -64,6 +64,10 @@ The file a shopper orders is kept in your uploads folder so you can download it 
 Yes for Cloudflare: the visitor's address is read from CF-Connecting-IP when the request comes from a Cloudflare address. For another proxy or CDN, return the visitor's address from the `superslice_visitor_ip` filter.
 
 == Changelog ==
+
+= 1.0.3 =
+* OrcaSlicer: pick it in setup and upload its profile bundles.
+* Profile uploads over 1 MB are stopped with a clear message, as Superslice takes nothing bigger.
 
 = 1.0.2 =
 * The plugin's web address points to its setup guide.

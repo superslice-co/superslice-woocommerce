@@ -12,7 +12,7 @@
 		root.querySelectorAll( '[data-line]' ).forEach( function ( row ) {
 			var sel = row.querySelector( 'select' );
 			var basis = row.dataset.basis || ( sel && sel.value );
-			var amount = value( row.querySelector( 'input' ) );
+			var amount = value( row.querySelector( 'input[inputmode=decimal]' ) );
 			if ( basis === 'percent' ) { pct += amount; } else { base += qty[ basis ] * amount; }
 		} );
 		var min = root.querySelector( '[data-minimum]' );

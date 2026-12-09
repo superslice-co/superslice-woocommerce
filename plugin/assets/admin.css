@@ -16,7 +16,7 @@
 .superslice-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 12px 0; }
 .superslice-steps > div, .superslice-tile { border: 1px solid #dcdcde; border-radius: 4px; padding: 12px; }
 .superslice-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
-.superslice-tile span { display: block; color: #646970; }
+.superslice-tile > span { display: block; color: #646970; }
 .superslice-tile strong { display: block; font-size: 24px; line-height: 1.4; font-variant-numeric: tabular-nums; }
 .superslice-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin: 12px 0; }
 .superslice-pick { display: flex; gap: 10px; align-items: center; border: 1px solid #c3c4c7; border-radius: 4px; padding: 12px; cursor: pointer; background: #fff; }

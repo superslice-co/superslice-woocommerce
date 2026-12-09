@@ -323,7 +323,7 @@ function superslice_page_plan() {
 	superslice_card( __( 'Account', 'superslice' ) );
 	echo '<table class="form-table" role="presentation">';
 	if ( ! is_wp_error( $site ) ) {
-		echo '<tr><th scope="row">' . esc_html__( 'Plan', 'superslice' ) . '</th><td><strong>' . esc_html( $site['plan']['name'] ) . '</strong><p class="description">' . esc_html__( 'Every plan has every feature. Plans differ only in quotes per month.', 'superslice' ) . '</p></td></tr>';
+		echo '<tr><th scope="row">' . esc_html__( 'Plan', 'superslice' ) . '</th><td><strong>' . esc_html( $site['plan']['name'] ) . '</strong></td></tr>';
 	}
 	$org = is_wp_error( $site ) ? $conn['org']['name'] : $site['org']['name'];
 	echo '<tr><th scope="row">' . esc_html__( 'Superslice account', 'superslice' ) . '</th><td><strong>' . esc_html( $org ) . '</strong><p class="description">' . esc_html__( 'Billing, team members and account deletion are in the Superslice console.', 'superslice' ) . '</p></td></tr></table>';

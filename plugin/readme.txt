@@ -4,7 +4,7 @@ Tags: 3d printing, quote, woocommerce, slicer, stl
 Requires at least: 6.4
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.0
+Stable tag: 1.0.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -64,6 +64,9 @@ The file a shopper orders is kept in your uploads folder so you can download it 
 Yes for Cloudflare: the visitor's address is read from CF-Connecting-IP when the request comes from a Cloudflare address. For another proxy or CDN, return the visitor's address from the `superslice_visitor_ip` filter.
 
 == Changelog ==
+
+= 1.0.1 =
+* WordPress loads translations itself; the plugin no longer does it by hand.
 
 = 1.0.0 =
 * First release.

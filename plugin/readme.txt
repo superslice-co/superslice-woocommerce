@@ -68,6 +68,7 @@ Yes for Cloudflare: the visitor's address is read from CF-Connecting-IP when the
 = 1.0.3 =
 * OrcaSlicer: pick it in setup and upload its profile bundles.
 * Profile uploads over 1 MB are stopped with a clear message, as Superslice takes nothing bigger.
+* The printer step no longer loses printers far down a long list.
 
 = 1.0.2 =
 * The plugin's web address points to its setup guide.

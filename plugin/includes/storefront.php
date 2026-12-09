@@ -2,75 +2,65 @@
 // The shopper side: the quote box, its quoting endpoint, the quoted price in the cart and the order's 3D file for the shop.
 defined( 'ABSPATH' ) || exit;
 
-const SUPERSLICE_EXTENSIONS = array( 'stl', '3mf', 'obj', 'step', 'stp' );
-const SUPERSLICE_MAX_BYTES  = 50 * MB_IN_BYTES;
-const SUPERSLICE_QUOTE_TTL  = WEEK_IN_SECONDS;
-
-/* ---------- What the box offers ---------- */
-
-// Null while the shop can't price yet. Mirrors the choices the copartner switched on in setup.
-function superslice_offer() {
-	$setup   = superslice_setup();
-	$pricing = superslice_pricing();
-	if ( ! superslice_connection() || ! $pricing['lines'] || ! $setup['materials'] ) {
-		return null;
-	}
-	$cat    = superslice_catalogue();
-	$choice = $setup['choices'];
-	$print  = $setup['print_settings'];
-	$models = superslice_printer_models( $setup['printers'] );
-	$sizes  = array_values( array_unique( array_merge( array(), ...wp_list_pluck( $models, 'nozzles' ) ) ) );
-	$offer  = array( 'materials' => array(), 'fileSettings' => $setup['file_settings'], 'supports' => 'shopper' === $choice['supports'] );
-	foreach ( superslice_material_labels( $setup ) as $label ) {
-		$info                = isset( $setup['material_info'][ $label ] ) ? $setup['material_info'][ $label ] : array();
-		$offer['materials'][] = array(
-			'label'   => $label,
-			'name'    => ! empty( $info['name'] ) ? $info['name'] : $label,
-			'colours' => array_values( isset( $info['colours'] ) ? (array) $info['colours'] : array() ),
-		);
-	}
-	$offer['printers']  = $choice['printer'] && count( $models ) > 1 ? wp_list_pluck( $models, 'label' ) : array();
-	$offer['nozzles']   = $choice['nozzle'] && count( $sizes ) > 1 ? $sizes : array();
-	$offer['qualities'] = $choice['quality'] ? array_values( $print['qualities'] ? $print['qualities'] : $cat['qualities'] ) : array();
-	$offer['infills']   = $choice['infill'] ? array_values( $print['infills'] ? $print['infills'] : $cat['infills'] ) : array();
-	// Shoppers start on the copartner's own quality and infill, else the everyday ones, never on the first in the list.
-	$offer['quality'] = superslice_first_in( $offer['qualities'], array( $print['quality'], '0.20mm Standard' ) );
-	$offer['infill']  = superslice_first_in( $offer['infills'], array( $print['infill'], '15' ) );
-	return $offer;
-}
-
-function superslice_first_in( array $list, array $wanted ) {
-	foreach ( $wanted as $w ) {
-		if ( '' !== $w && in_array( $w, $list, true ) ) {
-			return $w;
-		}
-	}
-	return $list ? $list[0] : '';
-}
-
 /* ---------- Rendering: one function for the shortcode, the block and the product page ---------- */
 
 function superslice_render_quote_box( $heading = true, $product_id = 0 ) {
 	wp_enqueue_style( 'superslice-quote-box', SUPERSLICE_URL . 'assets/quote-box.css', array(), SUPERSLICE_VERSION );
 	wp_enqueue_script( 'superslice-quote-box', SUPERSLICE_URL . 'assets/quote-box.js', array(), SUPERSLICE_VERSION, true );
 	$offer = superslice_offer();
-	$head  = $heading ? '<h2 class="superslice-qb-heading">Get an instant 3D printing quote</h2>' : '';
+	$head  = $heading ? '<h2 class="superslice-qb-heading">' . esc_html__( 'Get an instant 3D printing quote', 'superslice' ) . '</h2>' : '';
 	if ( ! $offer ) {
 		$msg = current_user_can( SUPERSLICE_CAP )
-			? 'Only you can see this. Finish setup in Superslice and this box starts giving prices.'
-			: "Instant quotes aren't available right now. Please contact us for a price.";
+			? __( 'Only you can see this. Finish setup in Superslice and this box starts giving prices.', 'superslice' )
+			: __( "Instant quotes aren't available right now. Please contact us for a price.", 'superslice' );
 		return '<div class="superslice-qb">' . $head . '<p class="superslice-qb-notice">' . esc_html( $msg ) . '</p></div>';
 	}
 	$config = array(
-		'rest'   => esc_url_raw( rest_url( 'superslice/v1/quote' ) ),
-		'nonce'  => wp_create_nonce( 'wp_rest' ),
-		'offer'  => $offer,
-		'max_mb' => SUPERSLICE_MAX_BYTES / MB_IN_BYTES,
-		'types'  => SUPERSLICE_EXTENSIONS,
+		'rest'    => esc_url_raw( rest_url( 'superslice/v1/quote' ) ),
+		'nonce'   => wp_create_nonce( 'wp_rest' ),
+		'offer'   => $offer,
+		'max_mb'  => floor( superslice_max_bytes() / MB_IN_BYTES ),
+		'types'   => SUPERSLICE_EXTENSIONS,
 		'product' => (int) $product_id,
+		't'       => superslice_box_strings(),
 	);
 	return '<div class="superslice-qb" data-superslice-quote-box data-config="' . esc_attr( wp_json_encode( $config ) ) . '">' . $head
-		. '<div data-qb-body><p class="superslice-qb-muted">Loading…</p></div><noscript><p class="superslice-qb-notice">Turn on JavaScript to get a price.</p></noscript></div>';
+		. '<div data-qb-body><p class="superslice-qb-muted">' . esc_html__( 'Loading…', 'superslice' ) . '</p></div><noscript><p class="superslice-qb-notice">' . esc_html__( 'Turn on JavaScript to get a price.', 'superslice' ) . '</p></noscript></div>';
+}
+
+// The box's words, translated here so the script needs no translation files of its own.
+function superslice_box_strings() {
+	return array(
+		'drop'       => __( 'Drop your 3D file here, or click to choose one', 'superslice' ),
+		'file'       => __( '3D file', 'superslice' ),
+		'get'        => __( 'Get price', 'superslice' ),
+		'wrongType'  => superslice_shopper_error( 'wrong_type' ),
+		'tooBig'     => superslice_shopper_error( 'too_big' ),
+		'material'   => __( 'Material', 'superslice' ),
+		'colour'     => __( 'Colour', 'superslice' ),
+		'printer'    => __( 'Printer', 'superslice' ),
+		'nozzle'     => __( 'Nozzle', 'superslice' ),
+		'quality'    => __( 'Quality', 'superslice' ),
+		'infill'     => __( 'Infill', 'superslice' ),
+		'plate'      => __( 'Build plate', 'superslice' ),
+		'size'       => __( 'Size', 'superslice' ),
+		'units'      => __( 'Your file is in', 'superslice' ),
+		'mm'         => __( 'Millimetres', 'superslice' ),
+		'cm'         => __( 'Centimetres', 'superslice' ),
+		'in'         => __( 'Inches', 'superslice' ),
+		'supports'   => __( 'Add supports', 'superslice' ),
+		'fromFile'   => __( "We'll print it with the settings saved in your 3MF file.", 'superslice' ),
+		'working'    => __( 'Working out the price…', 'superslice' ),
+		'failed'     => __( 'Something went wrong. Check your connection and try again.', 'superslice' ),
+		/* translators: %s: print time */
+		'prints'     => __( 'Prints in about %s', 'superslice' ),
+		/* translators: %s: grams */
+		'grams'      => __( '%s g of material', 'superslice' ),
+		'note'       => __( 'Note for the shop (optional)', 'superslice' ),
+		'notePlace'  => __( 'A deadline, or which side should look best', 'superslice' ),
+		'quantity'   => __( 'Quantity', 'superslice' ),
+		'addToCart'  => __( 'Add to cart', 'superslice' ),
+	);
 }
 
 add_shortcode( 'superslice_quote_box', function () {
@@ -90,8 +80,8 @@ add_action( 'init', function () {
 add_action( 'woocommerce_product_options_general_product_data', function () {
 	woocommerce_wp_checkbox( array(
 		'id'          => '_superslice_quote',
-		'label'       => 'Quote with Superslice',
-		'description' => 'Shoppers upload a 3D file and get a price, instead of a fixed price and Add to cart button.',
+		'label'       => __( 'Quote with Superslice', 'superslice' ),
+		'description' => __( 'Shoppers upload a 3D file and get a price, instead of a fixed price and Add to cart button.', 'superslice' ),
 	) );
 } );
 
@@ -120,13 +110,13 @@ add_action( 'wp', function () {
 
 // In shop listings a quote product has no price of its own, so it says how it's priced and links to its quote box.
 add_filter( 'woocommerce_get_price_html', function ( $html, $product ) {
-	return superslice_is_quote_product( $product->get_id() ) ? esc_html( 'Priced from your 3D file' ) : $html;
+	return superslice_is_quote_product( $product->get_id() ) ? esc_html__( 'Priced from your 3D file', 'superslice' ) : $html;
 }, 10, 2 );
 add_filter( 'woocommerce_loop_add_to_cart_link', function ( $html, $product ) {
 	if ( ! superslice_is_quote_product( $product->get_id() ) ) {
 		return $html;
 	}
-	return sprintf( '<a href="%s" class="button wp-element-button">%s</a>', esc_url( $product->get_permalink() ), esc_html( 'Get a quote' ) );
+	return sprintf( '<a href="%s" class="button wp-element-button">%s</a>', esc_url( $product->get_permalink() ), esc_html__( 'Get a quote', 'superslice' ) );
 }, 10, 2 );
 
 // Block themes: the product's own blocks, matched by the product they render, not by the page they sit on.
@@ -144,7 +134,7 @@ add_filter( 'render_block', function ( $html, $block, $instance ) {
 		return $own_page ? '' : $html;
 	}
 	if ( 'woocommerce/product-button' === $name ) {
-		return sprintf( '<div class="wp-block-button wc-block-components-product-button"><a href="%s" class="wp-block-button__link wp-element-button">%s</a></div>', esc_url( get_permalink( $id ) ), esc_html( 'Get a quote' ) );
+		return sprintf( '<div class="wp-block-button wc-block-components-product-button"><a href="%s" class="wp-block-button__link wp-element-button">%s</a></div>', esc_url( get_permalink( $id ) ), esc_html__( 'Get a quote', 'superslice' ) );
 	}
 	return superslice_render_quote_box( false, $id );
 }, 10, 3 );
@@ -152,7 +142,7 @@ add_filter( 'render_block', function ( $html, $block, $instance ) {
 /* ---------- Where the box is placed, for the admin ---------- */
 
 function superslice_quote_products() {
-	return get_posts( array( 'post_type' => 'product', 'post_status' => array( 'publish', 'draft', 'private' ), 'numberposts' => 50, 'fields' => 'ids', 'meta_key' => '_superslice_quote', 'meta_value' => 'yes' ) );
+	return get_posts( array( 'post_type' => 'product', 'post_status' => array( 'publish', 'draft', 'private' ), 'numberposts' => 50, 'fields' => 'ids', 'meta_key' => '_superslice_quote', 'meta_value' => 'yes' ) ); // phpcs:ignore WordPress.DB.SlowDBQuery -- runs on one admin page, capped at 50
 }
 
 // Other published pages and posts with the block or the shortcode on them.
@@ -166,143 +156,81 @@ function superslice_has_placement( array $setup ) {
 	return superslice_quote_page_live( $setup ) || superslice_quote_products() || superslice_block_pages( $setup );
 }
 
-/* ---------- Quoting: this endpoint is replaced by the Superslice API ---------- */
-
-function superslice_get_quote( $id ) {
-	return $id ? get_transient( 'superslice_quote_' . sanitize_key( $id ) ) : false;
-}
+/* ---------- Quoting: the box uploads here, then polls until the file is priced ---------- */
 
 add_action( 'rest_api_init', function () {
+	// Anonymous shoppers have no login, so the REST nonce plus the hourly limits stand in for one.
+	$nonce = function ( $request ) {
+		return (bool) wp_verify_nonce( $request->get_header( 'x_wp_nonce' ), 'wp_rest' );
+	};
 	register_rest_route( 'superslice/v1', '/quote', array(
 		'methods'             => 'POST',
 		'callback'            => 'superslice_rest_quote',
-		// Anonymous shoppers have no login, so the REST nonce plus the hourly limits stand in for one.
-		'permission_callback' => function ( $request ) {
-			return (bool) wp_verify_nonce( $request->get_header( 'x_wp_nonce' ), 'wp_rest' );
-		},
+		'permission_callback' => $nonce,
+	) );
+	register_rest_route( 'superslice/v1', '/quote/(?P<id>[a-z0-9]+)', array(
+		'methods'             => 'GET',
+		'callback'            => 'superslice_rest_poll',
+		'permission_callback' => $nonce,
 	) );
 } );
 
-function superslice_quote_error( $message, $status = 400 ) {
-	return new WP_Error( 'superslice', $message, array( 'status' => $status ) );
-}
-
-function superslice_allow_quote( $per_shop ) {
-	$ip   = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
-	$keys = array( 'superslice_rl_' . md5( $ip ) => 10, 'superslice_rl_shop' => $per_shop );
-	foreach ( $keys as $k => $max ) {
-		if ( (int) get_transient( $k ) >= $max ) {
-			return false;
-		}
-	}
-	foreach ( $keys as $k => $max ) {
-		set_transient( $k, (int) get_transient( $k ) + 1, HOUR_IN_SECONDS );
-	}
-	return true;
-}
-
-function superslice_upload_dir() {
-	$dir = trailingslashit( wp_upload_dir()['basedir'] ) . 'superslice';
-	if ( ! is_dir( $dir ) ) {
-		wp_mkdir_p( $dir );
-		file_put_contents( $dir . '/index.php', "<?php\n// Silence.\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions
-		file_put_contents( $dir . '/.htaccess', "Require all denied\nDeny from all\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions
-	}
-	return $dir;
-}
-
-// A believable stand-in: grams and time grow with the file's size, then move with the picks.
-function superslice_mock_estimate( $bytes, array $pick ) {
-	$offer  = superslice_offer();
-	$grams  = 14 + sqrt( $bytes / 1024 ) * 2.6;
-	$qi     = array_search( $pick['quality'], $offer['qualities'], true );
-	$time_q = false === $qi || count( $offer['qualities'] ) < 2 ? 1 : 1.5 - 0.7 * $qi / ( count( $offer['qualities'] ) - 1 );
-	$infill = $pick['infill'] ? (float) $pick['infill'] : 20;
-	$grams *= 0.8 + $infill / 100 * 0.9;
-	if ( $pick['supports'] ) {
-		$grams *= 1.08;
-	}
-	$density = preg_match( '/ABS/i', $pick['material'] ) ? 0.85 : ( preg_match( '/PETG|TPU/i', $pick['material'] ) ? 1.05 : 1 );
-	$grams   = round( $grams * $density, 1 );
-	$nozzle  = $pick['nozzle'] ? (float) $pick['nozzle'] : 0.4;
-	$hours   = max( 0.3, $grams * 0.07 * $time_q * ( 0.4 / $nozzle ) * ( $pick['supports'] ? 1.1 : 1 ) );
-	return array( 'grams' => $grams, 'time' => (int) ( $hours * 3600 ) );
+function superslice_quote_error( $code, $status = 400 ) {
+	return new WP_Error( 'superslice_' . $code, superslice_shopper_error( $code ), array( 'status' => $status ) );
 }
 
 function superslice_rest_quote( WP_REST_Request $request ) {
 	$offer = superslice_offer();
 	if ( ! $offer ) {
-		return superslice_quote_error( "Instant quotes aren't available right now. Please contact the shop for a price.", 503 );
+		return superslice_quote_error( 'unavailable', 503 );
 	}
-	if ( ! superslice_allow_quote( (int) superslice_setup()['quotes_per_hour'] ) ) {
-		return superslice_quote_error( 'Lots of files are being priced right now. Try again in a little while, or contact the shop.', 429 );
-	}
-	$file = $request->get_file_params()['file'] ?? null;
+	$setup = superslice_setup();
+	$file  = isset( $request->get_file_params()['file'] ) ? $request->get_file_params()['file'] : null;
 	if ( ! $file || UPLOAD_ERR_NO_FILE === $file['error'] ) {
-		return superslice_quote_error( 'Choose a 3D file first.' );
+		return superslice_quote_error( 'no_file' );
 	}
-	if ( UPLOAD_ERR_INI_SIZE === $file['error'] || UPLOAD_ERR_FORM_SIZE === $file['error'] || $file['size'] > SUPERSLICE_MAX_BYTES ) {
-		return superslice_quote_error( 'That file is over 50 MB. Try exporting it with fewer triangles.' );
+	if ( UPLOAD_ERR_INI_SIZE === $file['error'] || UPLOAD_ERR_FORM_SIZE === $file['error'] || $file['size'] > superslice_max_bytes() ) {
+		return superslice_quote_error( 'too_big', 413 );
 	}
 	$name = sanitize_file_name( $file['name'] );
 	if ( UPLOAD_ERR_OK !== $file['error'] || ! in_array( strtolower( pathinfo( $name, PATHINFO_EXTENSION ) ), SUPERSLICE_EXTENSIONS, true ) || ! is_uploaded_file( $file['tmp_name'] ) ) {
-		return superslice_quote_error( 'Upload an .stl, .3mf, .obj or .step file. Most 3D programs can export one.' );
+		return superslice_quote_error( 'wrong_type' );
 	}
-
-	$p        = function ( $k ) use ( $request ) {
+	if ( ! superslice_allow_quote( (int) $setup['quotes_per_hour'] ) ) {
+		return superslice_quote_error( 'busy_store', 429 );
+	}
+	$field = function ( $k ) use ( $request ) {
 		return sanitize_text_field( (string) $request->get_param( $k ) );
 	};
-	$material = $offer['materials'][0];
-	foreach ( $offer['materials'] as $m ) {
-		if ( $m['label'] === $p( 'material' ) ) {
-			$material = $m;
-		}
+	$q = superslice_quote_from_fields( $setup, $offer, $field, $name, 'woocommerce-storefront' );
+	if ( null === $q['scale'] ) {
+		return superslice_quote_error( 'size_range' );
 	}
-	$pick = function ( array $list, $k ) use ( $p ) {
-		return in_array( $p( $k ), $list, true ) ? $p( $k ) : '';
-	};
-	$from_file = 'file' === $offer['fileSettings'] && '3mf' === strtolower( pathinfo( $name, PATHINFO_EXTENSION ) );
-	$colour    = in_array( $p( 'colour' ), wp_list_pluck( $material['colours'], 'name' ), true ) ? $p( 'colour' ) : '';
-	$pick_all  = array(
-		'material' => $material['label'],
-		'printer'  => $pick( $offer['printers'], 'printer' ),
-		'nozzle'   => $pick( $offer['nozzles'], 'nozzle' ),
-		'quality'  => $from_file ? '' : $pick( $offer['qualities'], 'quality' ),
-		'infill'   => $from_file ? '' : $pick( $offer['infills'], 'infill' ),
-		'supports' => ! $from_file && $offer['supports'] && $request->get_param( 'supports' ),
-	);
-
-	$id = strtolower( wp_generate_password( 20, false ) ); // lowercase: ids pass through sanitize_key on the way back
-	$to = superslice_upload_dir() . '/' . $id . '-' . $name;
-	if ( ! move_uploaded_file( $file['tmp_name'], $to ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions
-		return superslice_quote_error( "We couldn't price this file. Try another file.", 500 );
+	$bytes = file_get_contents( $file['tmp_name'] ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+	// The file at the size it was priced, so the shop prints what the shopper paid for.
+	if ( 1 != $q['scale'] ) { // phpcs:ignore Universal.Operators.StrictComparisons -- a float factor
+		$bytes = superslice_scale_stl( $bytes, $q['scale'] );
 	}
-	$est   = superslice_mock_estimate( (int) $file['size'], $pick_all );
-	$price = round( superslice_sample_price( superslice_pricing(), $est['grams'], $est['time'] / 3600 ), wc_get_price_decimals() );
-
-	$specs = array( array( 'Material', $material['name'] ) );
-	if ( $colour ) {
-		$specs[] = array( 'Colour', $colour );
+	$path = superslice_keep_file( $name, $bytes );
+	if ( ! $path ) {
+		return superslice_quote_error( 'busy', 503 );
 	}
-	$specs = array_merge( $specs, array_filter( array(
-		$pick_all['printer'] ? array( 'Printer', $pick_all['printer'] ) : null,
-		$pick_all['nozzle'] ? array( 'Nozzle', $pick_all['nozzle'] . ' mm' ) : null,
-		$pick_all['quality'] ? array( 'Quality', $pick_all['quality'] ) : null,
-		$pick_all['infill'] ? array( 'Infill', $pick_all['infill'] . '%' ) : null,
-		$offer['supports'] && ! $from_file ? array( 'Supports', $pick_all['supports'] ? 'Yes' : 'No' ) : null,
-		$from_file ? array( 'Settings', 'From the file' ) : null,
-	) ) );
-	$quote = array( 'file' => $name, 'path' => $to, 'specs' => $specs, 'grams' => $est['grams'], 'time' => $est['time'], 'price' => $price );
-	set_transient( 'superslice_quote_' . $id, $quote, SUPERSLICE_QUOTE_TTL );
+	$token = superslice_start_quote( $setup, $q['material'], $name, $bytes, $path, $q['metadata'], $q['picks'] );
+	if ( is_wp_error( $token ) ) {
+		wp_delete_file( $path );
+		list( $code, $status ) = superslice_refusal( $token );
+		return superslice_quote_error( $code, $status );
+	}
+	return superslice_quote_view( $token['token'], $token );
+}
 
-	return array(
-		'id'        => $id,
-		'price'     => html_entity_decode( wp_strip_all_tags( wc_price( $price ) ) ),
-		'grams'     => $est['grams'],
-		'time'      => superslice_duration( $est['time'] ),
-		'specs'     => $specs,
-		'file'      => $name,
-	);
+function superslice_rest_poll( WP_REST_Request $request ) {
+	$token = sanitize_key( $request['id'] );
+	$quote = superslice_refresh_quote( $token );
+	if ( ! $quote ) {
+		return superslice_quote_error( 'not_found', 404 );
+	}
+	return superslice_quote_view( $token, $quote );
 }
 
 /* ---------- The cart: the quoted price, from the stored quote only ---------- */
@@ -314,7 +242,7 @@ function superslice_print_product_id() {
 		return $id;
 	}
 	$product = new WC_Product_Simple();
-	$product->set_name( '3D print' );
+	$product->set_name( __( '3D print', 'superslice' ) );
 	$product->set_status( 'publish' );
 	$product->set_catalog_visibility( 'hidden' );
 	$product->set_regular_price( '0' );
@@ -324,18 +252,22 @@ function superslice_print_product_id() {
 	return $id;
 }
 
+function superslice_priced_quote( $token ) {
+	$quote = superslice_get_quote( $token );
+	return $quote && 'priced' === $quote['status'] && superslice_currency() === $quote['currency'] ? $quote : null;
+}
+
 add_action( 'wp_loaded', function () {
-	// phpcs:disable WordPress.Security.NonceVerification.Missing -- the quote id is an unguessable token, and the price never comes from the request
+	// phpcs:disable WordPress.Security.NonceVerification.Missing -- the quote token is unguessable, and the price never comes from the request
 	if ( empty( $_POST['superslice_add_quote'] ) || is_admin() ) {
 		return;
 	}
 	if ( null === WC()->cart ) {
 		wc_load_cart();
 	}
-	$id    = sanitize_key( wp_unslash( $_POST['superslice_add_quote'] ) );
-	$quote = superslice_get_quote( $id );
-	if ( ! $quote ) {
-		wc_add_notice( 'This price has expired. Upload your file again for a fresh price.', 'error' );
+	$id = sanitize_key( wp_unslash( $_POST['superslice_add_quote'] ) );
+	if ( ! superslice_priced_quote( $id ) ) {
+		wc_add_notice( superslice_shopper_error( 'expired' ), 'error' );
 		wp_safe_redirect( wp_get_referer() ? wp_get_referer() : home_url( '/' ) );
 		exit;
 	}
@@ -360,27 +292,64 @@ add_action( 'woocommerce_before_calculate_totals', function ( $cart ) {
 			}
 			continue;
 		}
-		$quote = superslice_get_quote( $item['superslice']['id'] );
+		$quote = superslice_priced_quote( $item['superslice']['id'] );
 		if ( ! $quote ) {
 			$cart->remove_cart_item( $key );
 			continue;
 		}
-		$item['data']->set_price( $quote['price'] );
+		$lines = superslice_order_lines( $quote['price'], $item['quantity'] );
+		$item['data']->set_price( superslice_from_minor( $lines['unit'], $quote['currency'] ) );
 	}
 } );
+
+// Several copies of one quote pay its once-per-order charges once, and the smallest order covers them all together.
+add_action( 'woocommerce_cart_calculate_fees', function ( $cart ) {
+	foreach ( $cart->get_cart() as $item ) {
+		$quote = empty( $item['superslice']['id'] ) ? null : superslice_priced_quote( $item['superslice']['id'] );
+		if ( ! $quote ) {
+			continue;
+		}
+		$lines = superslice_order_lines( $quote['price'], $item['quantity'] );
+		/* translators: %s: file name */
+		$fees  = array( 'setup' => __( 'Setup fee for %s', 'superslice' ), 'top_up' => __( 'Smallest order top-up for %s', 'superslice' ) );
+		foreach ( $fees as $k => $label ) {
+			if ( $lines[ $k ] > 0 ) {
+				$cart->fees_api()->add_fee( array(
+					'id'      => 'superslice-' . $k . '-' . $item['superslice']['id'],
+					'name'    => sprintf( $label, $quote['file'] ),
+					'amount'  => superslice_from_minor( $lines[ $k ], $quote['currency'] ),
+					'taxable' => true,
+				) );
+			}
+		}
+	}
+} );
+
+// Fee lines carry their slice too, so the Quotes page counts what was paid for a quote, fees included.
+add_action( 'woocommerce_checkout_create_order_fee_item', function ( $item, $fee_key, $fee ) {
+	if ( 0 !== strpos( (string) $fee->id, 'superslice-' ) ) {
+		return;
+	}
+	$parts = explode( '-', $fee->id );
+	$quote = superslice_get_quote( end( $parts ) );
+	if ( $quote ) {
+		$item->add_meta_data( '_superslice_slice_id', $quote['slice_id'], true );
+	}
+}, 10, 3 );
 
 // The quote's details as label/value pairs, for the cart, checkout and order.
 function superslice_quote_details( array $item ) {
 	$quote = superslice_get_quote( $item['superslice']['id'] );
-	if ( ! $quote ) {
+	if ( ! $quote || 'priced' !== $quote['status'] ) {
 		return array();
 	}
-	$rows   = array_merge( array( array( 'File', $quote['file'] ) ), $quote['specs'], array(
-		array( 'Print time', superslice_duration( $quote['time'] ) ),
-		array( 'Material used', $quote['grams'] . ' g' ),
+	$rows = array_merge( array( array( __( 'File', 'superslice' ), $quote['file'] ) ), superslice_quote_specs( $quote ), array(
+		array( __( 'Print time', 'superslice' ), superslice_duration( $quote['time'] ) ),
+		/* translators: %s: grams */
+		array( __( 'Material used', 'superslice' ), sprintf( __( '%s g', 'superslice' ), number_format_i18n( $quote['grams'], 1 ) ) ),
 	) );
 	if ( $item['superslice']['note'] ) {
-		$rows[] = array( 'Note', $item['superslice']['note'] );
+		$rows[] = array( __( 'Note', 'superslice' ), $item['superslice']['note'] );
 	}
 	return $rows;
 }
@@ -404,6 +373,7 @@ add_action( 'woocommerce_checkout_create_order_line_item', function ( $order_ite
 	}
 	$quote = superslice_get_quote( $values['superslice']['id'] );
 	$order_item->add_meta_data( '_superslice_quote_id', $values['superslice']['id'] );
+	$order_item->add_meta_data( '_superslice_slice_id', $quote ? $quote['slice_id'] : '' );
 	$order_item->add_meta_data( '_superslice_file', $quote ? $quote['path'] : '' );
 }, 10, 3 );
 
@@ -414,29 +384,29 @@ function superslice_file_url( $item_id ) {
 }
 
 add_filter( 'woocommerce_hidden_order_itemmeta', function ( $keys ) {
-	return array_merge( $keys, array( '_superslice_quote_id', '_superslice_file' ) );
+	return array_merge( $keys, array( '_superslice_quote_id', '_superslice_slice_id', '_superslice_file' ) );
 } );
 
 add_action( 'woocommerce_after_order_itemmeta', function ( $item_id, $item ) {
 	if ( is_a( $item, 'WC_Order_Item_Product' ) && $item->get_meta( '_superslice_file' ) ) {
-		printf( '<p><a class="button button-small" href="%s"><span class="dashicons dashicons-download" style="vertical-align:text-bottom"></span> %s</a></p>', esc_url( superslice_file_url( $item_id ) ), esc_html( 'Download 3D file' ) );
+		printf( '<p><a class="button button-small" href="%s"><span class="dashicons dashicons-download" style="vertical-align:text-bottom"></span> %s</a></p>', esc_url( superslice_file_url( $item_id ) ), esc_html__( 'Download 3D file', 'superslice' ) );
 	}
 }, 10, 2 );
 
 // Logged-out requests never reach this: admin-post.php refuses them, since there is no nopriv handler.
 add_action( 'admin_post_superslice_file', function () {
-	$item_id = isset( $_GET['item'] ) ? absint( $_GET['item'] ) : 0;
+	$item_id = isset( $_GET['item'] ) ? absint( $_GET['item'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- the nonce names the item, so it is read first and checked next
 	check_admin_referer( 'superslice_file_' . $item_id );
 	if ( ! current_user_can( SUPERSLICE_CAP ) && ! current_user_can( 'edit_shop_orders' ) ) {
-		wp_die( esc_html( 'You are not allowed to download this file.' ), 403 );
+		wp_die( esc_html__( 'You are not allowed to download this file.', 'superslice' ), 403 );
 	}
 	$item = $item_id ? WC_Order_Factory::get_order_item( $item_id ) : null;
 	$path = $item ? realpath( (string) $item->get_meta( '_superslice_file' ) ) : false;
 	$root = realpath( superslice_upload_dir() );
 	if ( ! $path || ! $root || 0 !== strpos( $path, $root . DIRECTORY_SEPARATOR ) || ! is_file( $path ) ) {
-		wp_die( esc_html( 'This file is no longer on the server.' ), 404 );
+		wp_die( esc_html__( 'This file is no longer on the server.', 'superslice' ), 404 );
 	}
-	$name = preg_replace( '/^[a-z0-9]{20}-/', '', basename( $path ) );
+	$name = superslice_kept_name( $path );
 	nocache_headers();
 	header( 'Content-Type: application/octet-stream' );
 	header( 'Content-Disposition: attachment; filename="' . str_replace( '"', '', $name ) . '"' );
@@ -450,7 +420,7 @@ add_action( 'woocommerce_email_after_order_table', function ( $order, $sent_to_a
 	$files = array();
 	foreach ( $order->get_items() as $item ) {
 		if ( $item->get_meta( '_superslice_file' ) ) {
-			$files[] = $item->get_meta( 'File' );
+			$files[] = superslice_kept_name( $item->get_meta( '_superslice_file' ) );
 		}
 	}
 	if ( ! $sent_to_admin || ! $files ) {
@@ -458,8 +428,8 @@ add_action( 'woocommerce_email_after_order_table', function ( $order, $sent_to_a
 	}
 	$url = $order->get_edit_order_url();
 	if ( $plain_text ) {
-		echo esc_html( '3D files: ' . implode( ', ', $files ) . "\nDownload them from the order: " ) . esc_url_raw( $url ) . "\n\n";
+		echo esc_html( __( '3D files:', 'superslice' ) . ' ' . implode( ', ', $files ) . "\n" . __( 'Download them from the order:', 'superslice' ) . ' ' ) . esc_url_raw( $url ) . "\n\n";
 		return;
 	}
-	printf( '<p><strong>%s</strong> %s<br><a href="%s">%s</a></p>', esc_html( '3D files:' ), esc_html( implode( ', ', $files ) ), esc_url( $url ), esc_html( 'Download them from the order' ) );
+	printf( '<p><strong>%s</strong> %s<br><a href="%s">%s</a></p>', esc_html__( '3D files:', 'superslice' ), esc_html( implode( ', ', $files ) ), esc_url( $url ), esc_html__( 'Download them from the order', 'superslice' ) );
 }, 10, 3 );

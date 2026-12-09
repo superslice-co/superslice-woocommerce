@@ -18,19 +18,22 @@
 			return el( 'option', { value: o[ 0 ], selected: o[ 0 ] === value }, o[ 1 ] );
 		} ) ) );
 	}
+	function unique( list ) { return list.filter( function ( v, i ) { return list.indexOf( v ) === i; } ); }
+	function fill( text, value ) { return text.replace( '%s', value ); }
 
 	function mount( box ) {
 		var config = JSON.parse( box.getAttribute( 'data-config' ) );
 		var offer = config.offer;
+		var c = offer.choices;
+		var t = config.t;
 		var body = box.querySelector( '[data-qb-body]' );
-		var state = { file: null, material: offer.materials[ 0 ].label, colour: '', printer: offer.printers[ 0 ] || '', nozzle: offer.nozzles[ 0 ] || '', quality: offer.quality, infill: offer.infill, supports: false };
-		if ( offer.nozzles.indexOf( '0.4' ) >= 0 ) { state.nozzle = '0.4'; }
+		var state = { file: null, material: offer.materials[ 0 ].label, colour: '', printer: '', nozzle: '', quality: '', infill: offer.infill, supports: false, plate: '', size: '100', unit: 'mm' };
 		var fields = el( 'div', { 'class': 'superslice-qb-fields' } );
 		var result = el( 'div', { 'aria-live': 'polite' } );
-		var fileName = el( 'span', {}, 'Drop your 3D file here, or click to choose one' );
-		var input = el( 'input', { type: 'file', accept: config.types.map( function ( t ) { return '.' + t; } ).join( ',' ), 'aria-label': '3D file', onchange: function () { pick( input.files[ 0 ] ); } } );
+		var fileName = el( 'span', {}, t.drop );
+		var input = el( 'input', { type: 'file', accept: config.types.map( function ( x ) { return '.' + x; } ).join( ',' ), 'aria-label': t.file, onchange: function () { pick( input.files[ 0 ] ); } } );
 		var drop = el( 'label', { 'class': 'superslice-qb-drop' }, input, fileName );
-		var go = el( 'button', { type: 'button', 'class': 'button alt wp-element-button', disabled: true, onclick: price }, 'Get price' );
+		var go = el( 'button', { type: 'button', 'class': 'button alt wp-element-button', disabled: true, onclick: price }, t.get );
 
 		drop.addEventListener( 'dragover', function ( e ) { e.preventDefault(); drop.classList.add( 'is-over' ); } );
 		drop.addEventListener( 'dragleave', function () { drop.classList.remove( 'is-over' ); } );
@@ -46,8 +49,8 @@
 		function pick( f ) {
 			if ( ! f ) { return; }
 			result.replaceChildren();
-			if ( config.types.indexOf( ext( f ) ) < 0 ) { return error( 'Upload an .stl, .3mf, .obj or .step file. Most 3D programs can export one.' ); }
-			if ( f.size > config.max_mb * 1048576 ) { return error( 'That file is over ' + config.max_mb + ' MB. Try exporting it with fewer triangles.' ); }
+			if ( config.types.indexOf( ext( f ) ) < 0 ) { return error( t.wrongType ); }
+			if ( f.size > config.max_mb * 1048576 ) { return error( t.tooBig ); }
 			state.file = f;
 			fileName.textContent = f.name;
 			go.removeAttribute( 'disabled' );
@@ -58,29 +61,57 @@
 		}
 		function material() { return offer.materials.filter( function ( m ) { return m.label === state.material; } )[ 0 ]; }
 		function pairs( list, suffix ) { return list.map( function ( v ) { return [ v, v + ( suffix || '' ) ]; } ); }
+		function keep( list, value, fallback ) { return list.indexOf( value ) >= 0 ? value : ( list.indexOf( fallback ) >= 0 ? fallback : list[ 0 ] || '' ); }
+
+		// The printer and nozzle land on one of the material's ways; each way has its own qualities and plates.
+		function way( m ) {
+			var setups = m.ways.map( function ( i ) { return offer.setups[ i ]; } );
+			var printers = unique( setups.map( function ( s ) { return s.printer; } ) );
+			state.printer = keep( printers, state.printer );
+			var onPrinter = setups.filter( function ( s ) { return ! c.printer || s.printer === state.printer; } );
+			var nozzles = unique( onPrinter.map( function ( s ) { return s.nozzle; } ) );
+			state.nozzle = keep( nozzles, state.nozzle, '0.4' );
+			var i = setups.findIndex( function ( s ) { return ( ! c.printer || s.printer === state.printer ) && ( ! c.nozzle || s.nozzle === state.nozzle ); } );
+			i = i < 0 ? 0 : i;
+			var set = m.plates && m.plates[ i ] !== null && m.plates[ i ] !== undefined ? m.plates[ i ] : null;
+			return { setup: setups[ i ], printers: printers, nozzles: nozzles, plates: set === null ? setups[ i ].plates : offer.plateSets[ set ] };
+		}
 
 		function render() {
 			var m = material();
-			if ( ! m.colours.some( function ( c ) { return c.name === state.colour; } ) ) { state.colour = m.colours[ 0 ] ? m.colours[ 0 ].name : ''; }
-			var kids = [ field( 'Material', select( offer.materials.map( function ( x ) { return [ x.label, x.name ]; } ), state.material, set( 'material' ) ) ) ];
+			var w = way( m );
+			if ( ! m.colours.some( function ( x ) { return x.name === state.colour; } ) ) { state.colour = m.colours[ 0 ] ? m.colours[ 0 ].name : ''; }
+			var kids = [ field( t.material, select( offer.materials.map( function ( x ) { return [ x.label, x.name ]; } ), state.material, set( 'material' ) ) ) ];
 			if ( m.colours.length ) {
-				kids.push( el.apply( null, [ 'fieldset', { 'class': 'superslice-qb-field' }, el( 'legend', {}, 'Colour: ' + state.colour ),
-					el.apply( null, [ 'div', { 'class': 'superslice-qb-swatches' } ].concat( m.colours.map( function ( c ) {
-						return el( 'label', { 'class': 'superslice-qb-swatch', title: c.name },
-							el( 'input', { type: 'radio', name: 'superslice-colour', value: c.name, checked: c.name === state.colour, 'aria-label': c.name, onchange: set( 'colour' ) } ),
-							el( 'span', { style: 'background:' + c.hex } ) );
+				kids.push( el.apply( null, [ 'fieldset', { 'class': 'superslice-qb-field' }, el( 'legend', {}, t.colour + ': ' + state.colour ),
+					el.apply( null, [ 'div', { 'class': 'superslice-qb-swatches' } ].concat( m.colours.map( function ( x ) {
+						return el( 'label', { 'class': 'superslice-qb-swatch', title: x.name },
+							el( 'input', { type: 'radio', name: 'superslice-colour', value: x.name, checked: x.name === state.colour, 'aria-label': x.name, onchange: set( 'colour' ) } ),
+							el( 'span', { style: 'background:' + x.hex } ) );
 					} ) ) ) ] ) );
 			}
-			if ( offer.printers.length ) { kids.push( field( 'Printer', select( pairs( offer.printers ), state.printer, set( 'printer' ) ) ) ); }
-			if ( offer.nozzles.length ) { kids.push( field( 'Nozzle', select( pairs( offer.nozzles, ' mm' ), state.nozzle, set( 'nozzle' ) ) ) ); }
+			if ( c.printer && w.printers.length > 1 ) { kids.push( field( t.printer, select( pairs( w.printers ), state.printer, set( 'printer' ) ) ) ); }
+			if ( c.nozzle && w.nozzles.length > 1 ) { kids.push( field( t.nozzle, select( pairs( w.nozzles, ' mm' ), state.nozzle, set( 'nozzle' ) ) ) ); }
+			if ( c.plate && w.plates.length > 1 ) {
+				state.plate = keep( w.plates, state.plate, w.setup.plate );
+				kids.push( field( t.plate, select( pairs( w.plates ), state.plate, set( 'plate' ) ) ) );
+			}
 			if ( fromFile() ) {
-				kids.push( el( 'p', { 'class': 'superslice-qb-muted' }, "We'll print it with the settings saved in your 3MF file." ) );
+				kids.push( el( 'p', { 'class': 'superslice-qb-muted' }, t.fromFile ) );
 			} else {
-				if ( offer.qualities.length ) { kids.push( field( 'Quality', select( pairs( offer.qualities ), state.quality, set( 'quality' ) ) ) ); }
-				if ( offer.infills.length ) { kids.push( field( 'Infill', select( pairs( offer.infills, '%' ), state.infill, set( 'infill' ) ) ) ); }
-				if ( offer.supports ) {
-					kids.push( el( 'label', { 'class': 'superslice-qb-field superslice-qb-check' }, el( 'input', { type: 'checkbox', checked: state.supports, onchange: set( 'supports' ) } ), 'Add supports' ) );
+				if ( c.quality && w.setup.qualities.length ) {
+					var values = w.setup.qualities.map( function ( q ) { return q.value; } );
+					state.quality = keep( values, state.quality, w.setup.quality );
+					kids.push( field( t.quality, select( w.setup.qualities.map( function ( q ) { return [ q.value, q.label ]; } ), state.quality, set( 'quality' ) ) ) );
 				}
+				if ( c.infill ) { kids.push( field( t.infill, select( pairs( offer.infills, '%' ), state.infill, set( 'infill' ) ) ) ); }
+				if ( c.supports === 'shopper' ) {
+					kids.push( el( 'label', { 'class': 'superslice-qb-field superslice-qb-check' }, el( 'input', { type: 'checkbox', checked: state.supports, onchange: set( 'supports' ) } ), t.supports ) );
+				}
+			}
+			if ( c.size && state.file && ext( state.file ) === 'stl' ) {
+				kids.push( field( t.size, el( 'input', { type: 'number', min: '10', max: '1000', step: '1', value: state.size, oninput: function ( e ) { state.size = e.target.value; } } ) ) );
+				kids.push( field( t.units, select( [ [ 'mm', t.mm ], [ 'cm', t.cm ], [ 'in', t.in ] ], state.unit, set( 'unit' ) ) ) );
 			}
 			fields.replaceChildren.apply( fields, kids );
 			result.replaceChildren();
@@ -89,32 +120,48 @@
 
 		function error( msg ) { result.replaceChildren( el( 'p', { 'class': 'superslice-qb-error', role: 'alert' }, msg ) ); }
 
+		function send( url, options ) {
+			options.headers = { 'X-WP-Nonce': config.nonce };
+			return fetch( url, options ).then( function ( r ) {
+				return r.json().then( function ( d ) { if ( ! r.ok ) { throw new Error( d.message || t.failed ); } return d; } );
+			} );
+		}
+
 		function price() {
 			go.setAttribute( 'disabled', '' );
-			result.replaceChildren( el( 'p', { 'class': 'superslice-qb-muted' }, el( 'span', { 'class': 'superslice-qb-spinner', 'aria-hidden': 'true' } ), 'Working out the price…' ) );
+			result.replaceChildren( el( 'p', { 'class': 'superslice-qb-muted' }, el( 'span', { 'class': 'superslice-qb-spinner', 'aria-hidden': 'true' } ), t.working ) );
 			var form = new FormData();
 			form.set( 'file', state.file );
-			[ 'material', 'colour', 'printer', 'nozzle', 'quality', 'infill' ].forEach( function ( k ) { if ( state[ k ] ) { form.set( k, state[ k ] ); } } );
+			[ 'material', 'colour', 'printer', 'nozzle', 'quality', 'infill', 'plate', 'size', 'unit' ].forEach( function ( k ) { if ( state[ k ] ) { form.set( k, state[ k ] ); } } );
 			if ( state.supports ) { form.set( 'supports', '1' ); }
-			fetch( config.rest, { method: 'POST', body: form, headers: { 'X-WP-Nonce': config.nonce } } )
-				.then( function ( r ) { return r.json().then( function ( d ) { return { ok: r.ok, data: d }; } ); } )
-				.then( function ( r ) { return r.ok ? priced( r.data ) : error( r.data.message || 'Something went wrong. Check your connection and try again.' ); } )
-				.catch( function () { error( 'Something went wrong. Check your connection and try again.' ); } )
+			var started = Date.now();
+			function settle( q ) {
+				if ( q.status === 'priced' ) { return priced( q ); }
+				if ( q.status === 'failed' ) { return error( q.error ); }
+				// Most files price in under a minute; past ten the worker is stuck, and waiting longer helps no one.
+				if ( Date.now() - started > 600000 ) { return error( t.failed ); }
+				return new Promise( function ( ok ) { setTimeout( ok, 2000 ); } )
+					.then( function () { return send( config.rest + '/' + q.id, { method: 'GET' } ); } )
+					.then( settle );
+			}
+			send( config.rest, { method: 'POST', body: form } )
+				.then( settle )
+				.catch( function ( e ) { error( e.message || t.failed ); } )
 				.finally( function () { go.removeAttribute( 'disabled' ); } );
 		}
 
 		// The picks the price was worked out for are still on screen above it, so the result shows only what's new.
 		function priced( q ) {
 			var qty = el( 'input', { type: 'number', name: 'quantity', min: '1', max: '100', value: '1' } );
-			var note = el( 'textarea', { name: 'note', rows: '2', maxlength: '500', placeholder: 'A deadline, or which side should look best' } );
+			var note = el( 'textarea', { name: 'note', rows: '2', maxlength: '500', placeholder: t.notePlace } );
 			result.replaceChildren( el( 'div', { 'class': 'superslice-qb-result' },
 				el( 'p', { 'class': 'superslice-qb-price' }, q.price ),
-				el( 'p', { 'class': 'superslice-qb-facts' }, el( 'span', {}, 'Prints in about ' + q.time ), el( 'span', {}, q.grams + ' g of material' ) ),
+				el( 'p', { 'class': 'superslice-qb-facts' }, el( 'span', {}, fill( t.prints, q.time ) ), el( 'span', {}, fill( t.grams, q.grams ) ) ),
 				el( 'form', { method: 'post', action: '' },
 					el( 'input', { type: 'hidden', name: 'superslice_add_quote', value: q.id } ),
 					el( 'input', { type: 'hidden', name: 'superslice_product', value: String( config.product || '' ) } ),
-					field( 'Note for the shop (optional)', note ),
-					el( 'div', { 'class': 'superslice-qb-actions' }, field( 'Quantity', qty ), el( 'button', { type: 'submit', 'class': 'button alt wp-element-button' }, 'Add to cart' ) ) ) ) );
+					field( t.note, note ),
+					el( 'div', { 'class': 'superslice-qb-actions' }, field( t.quantity, qty ), el( 'button', { type: 'submit', 'class': 'button alt wp-element-button' }, t.addToCart ) ) ) ) );
 		}
 	}
 

@@ -1,0 +1,39 @@
+.superslice-wrap { max-width: 1100px; }
+.superslice-card .postbox-header { padding-right: 12px; }
+.superslice-card .postbox-header h2 { font-size: 14px; padding: 8px 12px; margin: 0; flex: 1; }
+.superslice-card .inside { margin: 0; padding: 12px; }
+.superslice-card-actions { display: flex; gap: 8px; align-items: center; }
+.superslice-muted, .superslice-help { color: #646970; }
+.superslice-help { text-align: center; margin-top: 24px; }
+.superslice-progress { width: 100%; height: 10px; accent-color: #1e8a6e; }
+.superslice-progress.is-warning { accent-color: #dba617; }
+.superslice-progress.is-critical { accent-color: #d63638; }
+.superslice-badge { display: inline-block; padding: 2px 8px; border-radius: 10px; font-size: 12px; background: #f0f0f1; color: #50575e; }
+.superslice-badge-success { background: #d6f0e3; color: #0a5c3b; }
+.superslice-badge-warning { background: #fcf0c2; color: #704d00; }
+.superslice-badge-critical { background: #fbdada; color: #8a1f1f; }
+.superslice-badge-info { background: #dbe9f7; color: #134a7c; }
+.superslice-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin: 12px 0; }
+.superslice-steps > div, .superslice-tile { border: 1px solid #dcdcde; border-radius: 4px; padding: 12px; }
+.superslice-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; }
+.superslice-tile span { display: block; color: #646970; }
+.superslice-tile strong { display: block; font-size: 24px; line-height: 1.4; font-variant-numeric: tabular-nums; }
+.superslice-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin: 12px 0; }
+.superslice-pick { display: flex; gap: 10px; align-items: center; border: 1px solid #c3c4c7; border-radius: 4px; padding: 12px; cursor: pointer; background: #fff; }
+.superslice-pick:has(input:checked) { border-color: #2271b1; background: #f0f6fc; box-shadow: 0 0 0 1px #2271b1; }
+.superslice-pick small { display: block; color: #646970; }
+.superslice-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px 16px; margin: 8px 0; }
+.superslice-row { display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center; padding: 10px 0; border-top: 1px solid #f0f0f1; }
+.superslice-row:first-child { border-top: 0; }
+.superslice-row .dashicons-yes-alt { color: #1e8a6e; }
+.superslice-row .dashicons-warning { color: #dba617; }
+.superslice-row .dashicons-marker { color: #a7aaad; }
+.superslice-bars { display: flex; align-items: flex-end; gap: 3px; height: 80px; }
+.superslice-bars i { flex: 1; background: #2271b1; min-height: 2px; border-radius: 2px 2px 0 0; }
+.superslice-swatch { display: inline-block; width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .2); vertical-align: middle; }
+.superslice-colours label { display: inline-flex; gap: 4px; align-items: center; margin: 0 12px 6px 0; }
+.superslice-narrow { max-width: 520px; }
+.superslice-result { border: 1px solid #dcdcde; border-radius: 4px; padding: 12px; margin-top: 12px; background: #f6f7f7; }
+.superslice-result strong { font-size: 20px; }
+.superslice-connect { text-align: center; max-width: 560px; margin: 48px auto; padding: 24px 12px; }
+.superslice-linkbtn { background: none; border: 0; padding: 0; color: #b32d2e; text-decoration: underline; cursor: pointer; }

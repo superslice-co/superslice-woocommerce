@@ -1,5 +1,5 @@
 <?php
-// The shopper side: the quote box, its quoting endpoint and the quoted price in the cart.
+// The shopper side: the quote box, its quoting endpoint, the quoted price in the cart and the order's 3D file for the shop.
 defined( 'ABSPATH' ) || exit;
 
 const SUPERSLICE_EXTENSIONS = array( 'stl', '3mf', 'obj', 'step', 'stp' );
@@ -405,4 +405,61 @@ add_action( 'woocommerce_checkout_create_order_line_item', function ( $order_ite
 	$quote = superslice_get_quote( $values['superslice']['id'] );
 	$order_item->add_meta_data( '_superslice_quote_id', $values['superslice']['id'] );
 	$order_item->add_meta_data( '_superslice_file', $quote ? $quote['path'] : '' );
+}, 10, 3 );
+
+/* ---------- The order: the shopper's file, for the shop ---------- */
+
+function superslice_file_url( $item_id ) {
+	return wp_nonce_url( add_query_arg( array( 'action' => 'superslice_file', 'item' => (int) $item_id ), admin_url( 'admin-post.php' ) ), 'superslice_file_' . (int) $item_id );
+}
+
+add_filter( 'woocommerce_hidden_order_itemmeta', function ( $keys ) {
+	return array_merge( $keys, array( '_superslice_quote_id', '_superslice_file' ) );
+} );
+
+add_action( 'woocommerce_after_order_itemmeta', function ( $item_id, $item ) {
+	if ( is_a( $item, 'WC_Order_Item_Product' ) && $item->get_meta( '_superslice_file' ) ) {
+		printf( '<p><a class="button button-small" href="%s"><span class="dashicons dashicons-download" style="vertical-align:text-bottom"></span> %s</a></p>', esc_url( superslice_file_url( $item_id ) ), esc_html( 'Download 3D file' ) );
+	}
+}, 10, 2 );
+
+// Logged-out requests never reach this: admin-post.php refuses them, since there is no nopriv handler.
+add_action( 'admin_post_superslice_file', function () {
+	$item_id = isset( $_GET['item'] ) ? absint( $_GET['item'] ) : 0;
+	check_admin_referer( 'superslice_file_' . $item_id );
+	if ( ! current_user_can( SUPERSLICE_CAP ) && ! current_user_can( 'edit_shop_orders' ) ) {
+		wp_die( esc_html( 'You are not allowed to download this file.' ), 403 );
+	}
+	$item = $item_id ? WC_Order_Factory::get_order_item( $item_id ) : null;
+	$path = $item ? realpath( (string) $item->get_meta( '_superslice_file' ) ) : false;
+	$root = realpath( superslice_upload_dir() );
+	if ( ! $path || ! $root || 0 !== strpos( $path, $root . DIRECTORY_SEPARATOR ) || ! is_file( $path ) ) {
+		wp_die( esc_html( 'This file is no longer on the server.' ), 404 );
+	}
+	$name = preg_replace( '/^[a-z0-9]{20}-/', '', basename( $path ) );
+	nocache_headers();
+	header( 'Content-Type: application/octet-stream' );
+	header( 'Content-Disposition: attachment; filename="' . str_replace( '"', '', $name ) . '"' );
+	header( 'Content-Length: ' . filesize( $path ) );
+	readfile( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+	exit;
+} );
+
+// The admin's new-order email links to the order, where the files download: a nonce can't travel in an email.
+add_action( 'woocommerce_email_after_order_table', function ( $order, $sent_to_admin, $plain_text ) {
+	$files = array();
+	foreach ( $order->get_items() as $item ) {
+		if ( $item->get_meta( '_superslice_file' ) ) {
+			$files[] = $item->get_meta( 'File' );
+		}
+	}
+	if ( ! $sent_to_admin || ! $files ) {
+		return;
+	}
+	$url = $order->get_edit_order_url();
+	if ( $plain_text ) {
+		echo esc_html( '3D files: ' . implode( ', ', $files ) . "\nDownload them from the order: " ) . esc_url_raw( $url ) . "\n\n";
+		return;
+	}
+	printf( '<p><strong>%s</strong> %s<br><a href="%s">%s</a></p>', esc_html( '3D files:' ), esc_html( implode( ', ', $files ) ), esc_url( $url ), esc_html( 'Download them from the order' ) );
 }, 10, 3 );

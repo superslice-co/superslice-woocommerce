@@ -59,6 +59,10 @@ No. The cart price always comes from the quote Superslice worked out, never from
 
 The file a shopper orders is kept in your uploads folder so you can download it from the order. Superslice keeps its copy as its Privacy Policy describes.
 
+= Does the hourly visitor limit work behind a proxy? =
+
+Yes for Cloudflare: the visitor's address is read from CF-Connecting-IP when the request comes from a Cloudflare address. For another proxy or CDN, return the visitor's address from the `superslice_visitor_ip` filter.
+
 == Changelog ==
 
 = 0.1.0 =

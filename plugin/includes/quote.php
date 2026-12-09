@@ -530,10 +530,46 @@ function superslice_visitor_bucket( $ip ) {
 	return 'v' . md5( $ip );
 }
 
+// Cloudflare's published ranges (https://www.cloudflare.com/ips/), as of December 2026.
+const SUPERSLICE_CLOUDFLARE_RANGES = array(
+	'173.245.48.0/20', '103.21.244.0/22', '103.22.200.0/22', '103.31.4.0/22', '141.101.64.0/18', '108.162.192.0/18', '190.93.240.0/20',
+	'188.114.96.0/20', '197.234.240.0/22', '198.41.128.0/17', '162.158.0.0/15', '104.16.0.0/13', '104.24.0.0/14', '172.64.0.0/13', '131.0.72.0/22',
+	'2400:cb00::/32', '2606:4700::/32', '2803:f800::/32', '2405:b500::/32', '2405:8100::/32', '2a06:98c0::/29', '2c0f:f248::/32',
+);
+
+function superslice_ip_in_range( $ip, $cidr ) {
+	list( $base, $bits ) = explode( '/', $cidr );
+	$a = inet_pton( $ip );
+	$b = inet_pton( $base );
+	if ( false === $a || false === $b || strlen( $a ) !== strlen( $b ) ) {
+		return false;
+	}
+	$bytes = intdiv( (int) $bits, 8 );
+	$rest  = (int) $bits % 8;
+	if ( substr( $a, 0, $bytes ) !== substr( $b, 0, $bytes ) ) {
+		return false;
+	}
+	return 0 === $rest || ( ord( $a[ $bytes ] ) & ( 0xFF << ( 8 - $rest ) ) ) === ( ord( $b[ $bytes ] ) & ( 0xFF << ( 8 - $rest ) ) );
+}
+
+/** The visitor's address. CF-Connecting-IP counts only when the request really came from Cloudflare; the filter can say otherwise. */
+function superslice_visitor_ip() {
+	$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
+	if ( ! empty( $_SERVER['HTTP_CF_CONNECTING_IP'] ) ) {
+		$from_cf = array_filter( SUPERSLICE_CLOUDFLARE_RANGES, function ( $range ) use ( $ip ) {
+			return superslice_ip_in_range( $ip, $range );
+		} );
+		$claimed = sanitize_text_field( wp_unslash( $_SERVER['HTTP_CF_CONNECTING_IP'] ) );
+		if ( $from_cf && filter_var( $claimed, FILTER_VALIDATE_IP ) ) {
+			$ip = $claimed;
+		}
+	}
+	return (string) apply_filters( 'superslice_visitor_ip', $ip );
+}
+
 /** Caps the files one visitor and the whole shop price per hour, so a few visitors can't spend the month's quotes. */
 function superslice_allow_quote( $per_shop ) {
-	$ip = isset( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
-	return superslice_allow( array( superslice_visitor_bucket( $ip ) => 10, 'shop' => $per_shop ) );
+	return superslice_allow( array( superslice_visitor_bucket( superslice_visitor_ip() ) => 10, 'shop' => $per_shop ) );
 }
 
 /** Drops counts of hours gone by. */

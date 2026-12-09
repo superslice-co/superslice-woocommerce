@@ -121,9 +121,8 @@
 		function error( msg ) { result.replaceChildren( el( 'p', { 'class': 'superslice-qb-error', role: 'alert' }, msg ) ); }
 
 		function send( url, options ) {
-			options.headers = { 'X-WP-Nonce': config.nonce };
 			return fetch( url, options ).then( function ( r ) {
-				return r.json().then( function ( d ) { if ( ! r.ok ) { throw new Error( d.message || t.failed ); } return d; } );
+				return r.json().then( function ( d ) { if ( ! r.ok ) { throw new Error( r.status === 403 ? t.refresh : d.message || t.failed ); } return d; } );
 			} );
 		}
 

@@ -17,7 +17,6 @@ function superslice_render_quote_box( $heading = true, $product_id = 0 ) {
 	}
 	$config = array(
 		'rest'    => esc_url_raw( rest_url( 'superslice/v1/quote' ) ),
-		'nonce'   => wp_create_nonce( 'wp_rest' ),
 		'offer'   => $offer,
 		'max_mb'  => floor( superslice_max_bytes() / MB_IN_BYTES ),
 		'types'   => SUPERSLICE_EXTENSIONS,
@@ -34,6 +33,7 @@ function superslice_box_strings() {
 		'drop'       => __( 'Drop your 3D file here, or click to choose one', 'superslice' ),
 		'file'       => __( '3D file', 'superslice' ),
 		'get'        => __( 'Get price', 'superslice' ),
+		'refresh'    => superslice_shopper_error( 'refresh' ),
 		'wrongType'  => superslice_shopper_error( 'wrong_type' ),
 		'tooBig'     => superslice_shopper_error( 'too_big' ),
 		'material'   => __( 'Material', 'superslice' ),
@@ -159,21 +159,28 @@ function superslice_has_placement( array $setup ) {
 /* ---------- Quoting: the box uploads here, then polls until the file is priced ---------- */
 
 add_action( 'rest_api_init', function () {
-	// Anonymous shoppers have no login, so the REST nonce plus the hourly limits stand in for one.
-	$nonce = function ( $request ) {
-		return (bool) wp_verify_nonce( $request->get_header( 'x_wp_nonce' ), 'wp_rest' );
-	};
+	// Open to anyone: shoppers have no login, and a nonce baked into a cached page goes stale. The hourly limits and file checks protect it.
 	register_rest_route( 'superslice/v1', '/quote', array(
 		'methods'             => 'POST',
 		'callback'            => 'superslice_rest_quote',
-		'permission_callback' => $nonce,
+		'permission_callback' => '__return_true',
 	) );
 	register_rest_route( 'superslice/v1', '/quote/(?P<id>[a-z0-9]+)', array(
 		'methods'             => 'GET',
 		'callback'            => 'superslice_rest_poll',
-		'permission_callback' => $nonce,
+		'permission_callback' => '__return_true',
 	) );
 } );
+
+// A stale or wrong nonce on a quote route makes WordPress answer 403 before the route runs; here it only means "anonymous".
+add_filter( 'rest_authentication_errors', function ( $result ) {
+	$route = isset( $GLOBALS['wp']->query_vars['rest_route'] ) ? $GLOBALS['wp']->query_vars['rest_route'] : '';
+	if ( is_wp_error( $result ) && 'rest_cookie_invalid_nonce' === $result->get_error_code() && 0 === strpos( $route, '/superslice/v1/quote' ) ) {
+		wp_set_current_user( 0 );
+		return true;
+	}
+	return $result;
+}, 101 );
 
 function superslice_quote_error( $code, $status = 400 ) {
 	return new WP_Error( 'superslice_' . $code, superslice_shopper_error( $code ), array( 'status' => $status ) );

@@ -38,7 +38,7 @@ function superslice_offer() {
 
 /* ---------- Rendering: one function for the shortcode, the block and the product page ---------- */
 
-function superslice_render_quote_box( $heading = true ) {
+function superslice_render_quote_box( $heading = true, $product_id = 0 ) {
 	wp_enqueue_style( 'superslice-quote-box', SUPERSLICE_URL . 'assets/quote-box.css', array(), SUPERSLICE_VERSION );
 	wp_enqueue_script( 'superslice-quote-box', SUPERSLICE_URL . 'assets/quote-box.js', array(), SUPERSLICE_VERSION, true );
 	$offer = superslice_offer();
@@ -55,6 +55,7 @@ function superslice_render_quote_box( $heading = true ) {
 		'offer'  => $offer,
 		'max_mb' => SUPERSLICE_MAX_BYTES / MB_IN_BYTES,
 		'types'  => SUPERSLICE_EXTENSIONS,
+		'product' => (int) $product_id,
 	);
 	return '<div class="superslice-qb" data-superslice-quote-box data-config="' . esc_attr( wp_json_encode( $config ) ) . '">' . $head
 		. '<div data-qb-body><p class="superslice-qb-muted">Loading…</p></div><noscript><p class="superslice-qb-notice">Turn on JavaScript to get a price.</p></noscript></div>';
@@ -98,7 +99,7 @@ add_action( 'wp', function () {
 	remove_action( 'woocommerce_single_product_summary', 'woocommerce_template_single_price', 10 );
 	remove_action( 'woocommerce_single_product_summary', 'woocommerce_template_single_add_to_cart', 30 );
 	add_action( 'woocommerce_single_product_summary', function () {
-		echo superslice_render_quote_box( false ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts
+		echo superslice_render_quote_box( false, get_the_ID() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts
 	}, 25 );
 } );
 
@@ -294,8 +295,12 @@ add_action( 'wp_loaded', function () {
 	}
 	$qty  = isset( $_POST['quantity'] ) ? max( 1, min( 100, (int) $_POST['quantity'] ) ) : 1;
 	$note = isset( $_POST['note'] ) ? mb_substr( sanitize_textarea_field( wp_unslash( $_POST['note'] ) ), 0, 500 ) : '';
+	$pid  = isset( $_POST['superslice_product'] ) ? absint( $_POST['superslice_product'] ) : 0;
 	// phpcs:enable
-	WC()->cart->add_to_cart( superslice_print_product_id(), $qty, 0, array(), array( 'superslice' => array( 'id' => $id, 'note' => $note ), 'unique_key' => $id ) );
+	// A product-page quote is sold as that product, so its name, image and tax class reach the order. The price still
+	// comes from the stored quote, so any product the shopper names here is only trusted if the copartner ticked it.
+	$pid = $pid && superslice_is_quote_product( $pid ) ? $pid : superslice_print_product_id();
+	WC()->cart->add_to_cart( $pid, $qty, 0, array(), array( 'superslice' => array( 'id' => $id, 'note' => $note ), 'unique_key' => $id ) );
 	wp_safe_redirect( wc_get_cart_url() );
 	exit;
 }, 30 );
@@ -303,6 +308,10 @@ add_action( 'wp_loaded', function () {
 add_action( 'woocommerce_before_calculate_totals', function ( $cart ) {
 	foreach ( $cart->get_cart() as $key => $item ) {
 		if ( empty( $item['superslice']['id'] ) ) {
+			// Without a quote these would sell at their catalogue price, which is a placeholder, so they only enter the cart through a quote.
+			if ( superslice_is_quote_product( $item['product_id'] ) || (int) $item['product_id'] === (int) get_option( 'superslice_print_product' ) ) {
+				$cart->remove_cart_item( $key );
+			}
 			continue;
 		}
 		$quote = superslice_get_quote( $item['superslice']['id'] );

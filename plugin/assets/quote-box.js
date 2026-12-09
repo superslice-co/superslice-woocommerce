@@ -114,6 +114,7 @@
 				el.apply( null, [ 'dl', { 'class': 'superslice-qb-specs' } ].concat( specs ) ),
 				el( 'form', { method: 'post', action: '' },
 					el( 'input', { type: 'hidden', name: 'superslice_add_quote', value: q.id } ),
+					el( 'input', { type: 'hidden', name: 'superslice_product', value: String( config.product || '' ) } ),
 					field( 'Note for the shop (optional)', note ),
 					el( 'div', { 'class': 'superslice-qb-actions' }, field( 'Quantity', qty ), el( 'button', { type: 'submit', 'class': 'button alt wp-element-button' }, 'Add to cart' ) ) ) ) );
 		}

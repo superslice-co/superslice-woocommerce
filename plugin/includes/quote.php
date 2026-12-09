@@ -387,7 +387,7 @@ function superslice_refresh_quote( $token ) {
 
 /**
  * Takes a slice's state into the stored quote. Priced: its total in the shop's currency. Failed: whether the shopper's
- * file caused it (model_* codes), or the shop's setup, which Home then shows.
+ * file caused it, or the shop's setup, which Home then shows.
  */
 function superslice_absorb( $token, array $quote, array $slice ) {
 	if ( 'succeeded' === $slice['status'] ) {
@@ -409,7 +409,8 @@ function superslice_absorb( $token, array $quote, array $slice ) {
 	} elseif ( 'failed' === $slice['status'] ) {
 		$code            = isset( $slice['error']['code'] ) ? (string) $slice['error']['code'] : '';
 		$quote['status'] = 'failed';
-		$quote['error']  = ! $code || 0 === strpos( $code, 'model_' ) ? 'file_failed' : 'unavailable';
+		// The engine failing on every attempt is almost always the mesh; a real outage fails every file and alerts Superslice.
+		$quote['error']  = ! $code || 'engine_crashed' === $code || 0 === strpos( $code, 'model_' ) ? 'file_failed' : 'unavailable';
 		$quote['reason'] = isset( $slice['error']['message'] ) ? $slice['error']['message'] : '';
 		if ( 'unavailable' === $quote['error'] ) {
 			superslice_note_problem( $quote['reason'] );

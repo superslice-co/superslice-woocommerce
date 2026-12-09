@@ -9,7 +9,7 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "POT-Creation-Date: 2026-12-09T04:42:29+00:00\n"
-"Project-Id-Version: Superslice 1.0.1\n"
+"Project-Id-Version: Superslice 1.0.2\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/superslice\n"
 "X-Domain: superslice\n"
 "X-Generator: WP-CLI 3.0.1\n"
@@ -22,8 +22,11 @@ msgid "Superslice"
 msgstr ""
 
 #. Plugin URI of the plugin
-#. Author URI of the plugin
 #: superslice.php:4
+msgid "https://docs.superslice.co/woocommerce"
+msgstr ""
+
+#. Author URI of the plugin
 #: superslice.php:13
 msgid "https://superslice.co"
 msgstr ""

@@ -32,9 +32,6 @@ add_action( 'admin_head', function () {
 add_filter( 'submenu_file', function ( $file ) {
 	return 'superslice-setup' === superslice_current_page() ? 'superslice' : $file;
 } );
-add_filter( 'submenu_file', function ( $file ) {
-	return 'superslice-setup' === superslice_current_page() ? 'superslice' : $file;
-} );
 
 function superslice_current_page() {
 	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- reading which admin page this is
@@ -86,15 +83,13 @@ function superslice_page_end( $docs = '' ) {
 	echo '<p class="superslice-help"><a href="' . esc_url( $url ) . '" target="_blank" rel="noopener">Help and guides</a> &middot; <a href="mailto:hello@superslice.co">Contact us</a></p></div>';
 }
 
-function superslice_card( $title, $sub = '', $actions = '' ) {
+// Headings carry a title only: any explanation belongs next to the field it explains.
+function superslice_card( $title, $actions = '' ) {
 	echo '<div class="postbox superslice-card"><div class="postbox-header"><h2>' . esc_html( $title ) . '</h2>';
 	if ( $actions ) {
 		echo '<div class="superslice-card-actions">' . wp_kses_post( $actions ) . '</div>';
 	}
 	echo '</div><div class="inside">';
-	if ( $sub ) {
-		echo '<p class="description">' . esc_html( $sub ) . '</p>';
-	}
 }
 
 function superslice_card_end() {
@@ -124,23 +119,24 @@ function superslice_usage_card( $with_plan_link = true ) {
 	$share = $u['limit'] ? $u['used'] / $u['limit'] : 1;
 	$left  = max( 0, $u['limit'] - $u['used'] );
 	$plans = superslice_plans();
-	$link  = $with_plan_link ? '<a href="' . esc_url( superslice_url( 'superslice-plan' ) ) . '">' . esc_html( $plans[ $u['plan'] ] . ' plan' ) . '</a>' : '';
-	superslice_card( 'Quotes this month', '', $link );
+	$link  = $with_plan_link ? '<a href="' . esc_url( superslice_url( 'superslice-plan' ) ) . '">' . esc_html( $plans[ $u['plan'] ] . ' plan' ) . '</a>' : '<a href="' . esc_url( SUPERSLICE_CONSOLE_URL ) . '" target="_blank" rel="noopener">' . esc_html( 'Change plan' ) . '</a>';
+	superslice_card( 'Quotes this month', $link );
+	$note = '';
 	if ( $share >= 1 ) {
-		$note = "You've used every quote this month. Shoppers can't get new prices until it resets or you change plan.";
+		$note = "Shoppers can't get new prices until it resets or you change plan.";
 	} elseif ( $share >= 0.8 ) {
-		$note = "You're close to this month's limit. When it runs out, shoppers can't get new prices until it resets.";
-	} else {
-		$note = 'One quote is one 3D file priced for a shopper.';
+		$note = "Almost used up. When it runs out, shoppers can't get new prices until it resets.";
 	}
 	printf(
-		'<p><strong>%s</strong> <span class="superslice-muted">&middot; %s</span></p><progress class="superslice-progress %s" value="%d" max="%d"></progress><p class="description">%s</p>',
+		'<p><strong>%s</strong> <span class="superslice-muted">&middot; %s</span></p><progress class="superslice-progress %s" value="%d" max="%d"></progress>',
 		esc_html( number_format_i18n( $u['used'] ) . ' of ' . number_format_i18n( $u['limit'] ) . ' used' ),
 		esc_html( number_format_i18n( $left ) . ' left, resets ' . wp_date( 'j F', $u['period_end'] ) ),
 		esc_attr( $share >= 1 ? 'is-critical' : ( $share >= 0.8 ? 'is-warning' : '' ) ),
 		(int) min( $u['used'], $u['limit'] ),
-		(int) max( $u['limit'], 1 ),
-		esc_html( $note )
+		(int) max( $u['limit'], 1 )
 	);
+	if ( $note ) {
+		echo '<p class="description">' . esc_html( $note ) . '</p>';
+	}
 	superslice_card_end();
 }

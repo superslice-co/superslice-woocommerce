@@ -164,15 +164,11 @@ function superslice_do_prices() {
 
 function superslice_do_quote_box() {
 	$back = array( 'to' => superslice_url( 'superslice-quote-box' ) );
-	if ( 'hourly' === superslice_in( 'part' ) ) {
-		$n = (int) round( (float) superslice_in( 'quotes_per_hour' ) );
-		if ( $n < 1 || $n > 1000 ) {
-			return $back + array( 'flash' => array( 'error', 'Choose a number from 1 to 1000.' ) );
-		}
-		superslice_update_setup( array( 'quotes_per_hour' => $n ) );
-	} else {
-		superslice_update_setup( array( 'file_settings' => 'file' === superslice_in( 'file_settings' ) ? 'file' : 'shop' ) );
+	$n    = (int) round( (float) superslice_in( 'quotes_per_hour' ) );
+	if ( $n < 1 || $n > 1000 ) {
+		return $back + array( 'flash' => array( 'error', 'Quotes per hour must be a number from 1 to 1000.' ) );
 	}
+	superslice_update_setup( array( 'quotes_per_hour' => $n, 'file_settings' => 'file' === superslice_in( 'file_settings' ) ? 'file' : 'shop' ) );
 	return $back + array( 'flash' => array( 'success', 'Saved.' ) );
 }
 
@@ -220,8 +216,8 @@ function superslice_do_dismiss_guide() {
 // Charges a shop can add in one click, named the way most print shops name them.
 function superslice_extras() {
 	return array(
-		'packing' => array( 'name' => 'Packing', 'basis' => 'order', 'amount' => '0', 'label' => 'Packing or handling fee' ),
+		'packing' => array( 'name' => 'Packing', 'basis' => 'order', 'amount' => '0', 'label' => 'Packing fee' ),
 		'margin'  => array( 'name' => 'Profit margin', 'basis' => 'percent', 'amount' => '20', 'label' => 'Profit margin' ),
-		'setup'   => array( 'name' => 'Setup fee', 'basis' => 'order', 'amount' => '0', 'label' => 'Setup fee per order' ),
+		'setup'   => array( 'name' => 'Setup fee', 'basis' => 'order', 'amount' => '0', 'label' => 'Setup fee' ),
 	);
 }

@@ -21,18 +21,17 @@ function superslice_page_home() {
 	$guide = ! $setup['guide_dismissed'];
 	if ( $guide ) {
 		$steps = array(
-			array( 'Choose your printers, materials and prices', 'Done in the setup you just finished. You can change it any time.', true, 'Review', superslice_url( 'superslice-printers' ), false ),
-			array( 'Try a test quote', 'Price a sample file the way a shopper would, to check your prices look right.', (bool) $setup['test_quoted_at'], 'Try a test quote', superslice_url( 'superslice-quote-box' ) . '#superslice-test', false ),
-			array( 'Add the quote box to your shop', 'On a page of its own, on your product pages, or anywhere with the quote box block.', $live, 'Add to shop', superslice_url( 'superslice-quote-box' ), false ),
+			array( 'Choose printers, materials and prices', 'Done in setup. Change them any time.', true, 'Review', superslice_url( 'superslice-printers' ) ),
+			array( 'Try a test quote', 'Check your prices look right.', (bool) $setup['test_quoted_at'], 'Try a test quote', superslice_url( 'superslice-quote-box' ) . '#superslice-test' ),
+			array( 'Add the quote box to your shop', 'On its own page, on product pages, or as a block.', $live, 'Add to shop', superslice_url( 'superslice-quote-box' ) ),
 		);
-		$done  = count( array_filter( wp_list_pluck( $steps, 2 ) ) );
-		$next  = array_search( false, wp_list_pluck( $steps, 2 ), true );
-		superslice_card( 'Get ready for your first quote', 'Three steps. Most shops finish in about 5 minutes.', $done === count( $steps ) ? '' : '<span class="superslice-muted">' . esc_html( $done . ' of ' . count( $steps ) . ' done' ) . '</span>' );
-		printf( '<progress class="superslice-progress" value="%d" max="%d"></progress>', (int) $done, count( $steps ) );
+		$done = count( array_filter( wp_list_pluck( $steps, 2 ) ) );
+		$next = array_search( false, wp_list_pluck( $steps, 2 ), true );
+		superslice_card( 'Get ready for your first quote', '<span class="superslice-muted">' . esc_html( $done . ' of ' . count( $steps ) . ' done' ) . '</span>' );
 		foreach ( $steps as $i => $s ) {
 			printf(
-				'<div class="superslice-row"><span class="dashicons %s"></span><div><strong>%s</strong><br><span class="superslice-muted">%s</span></div><a class="button %s" href="%s">%s</a></div>',
-				esc_attr( $s[2] ? 'dashicons-yes-alt' : 'dashicons-marker' ), esc_html( $s[0] ), esc_html( $s[1] ), esc_attr( $i === $next ? 'button-primary' : '' ), esc_url( $s[4] ), esc_html( $s[3] )
+				'<div class="superslice-row"><span class="dashicons %s"></span><div><strong>%s</strong><br><span class="superslice-muted">%s</span></div><a class="%s" href="%s">%s</a></div>',
+				esc_attr( $s[2] ? 'dashicons-yes-alt' : 'dashicons-marker' ), esc_html( $s[0] ), esc_html( $s[1] ), esc_attr( $s[2] ? '' : ( $i === $next ? 'button button-primary' : 'button' ) ), esc_url( $s[4] ), esc_html( $s[3] )
 			);
 		}
 		if ( $done === count( $steps ) ) {
@@ -45,45 +44,34 @@ function superslice_page_home() {
 	$u      = superslice_mock_usage();
 	$issues = array();
 	if ( ! $pricing['lines'] ) {
-		$issues[] = array( 'warning', "You haven't set any prices yet, so quotes have no price.", 'Set prices', superslice_url( 'superslice-prices' ) );
+		$issues[] = array( 'warning', "You haven't set any prices, so quotes have no price.", 'Set prices', superslice_url( 'superslice-prices' ) );
 	}
 	if ( $u['used'] >= $u['limit'] ) {
-		$issues[] = array( 'critical', "You've used every quote this month. Shoppers can't get new prices until it resets.", 'Change plan', superslice_url( 'superslice-plan' ) );
+		$issues[] = array( 'critical', "You've used every quote this month.", 'Change plan', superslice_url( 'superslice-plan' ) );
 	} elseif ( $u['used'] >= 0.8 * $u['limit'] ) {
 		$issues[] = array( 'warning', "You're close to this month's quote limit.", 'See usage', superslice_url( 'superslice-plan' ) );
 	}
 	if ( ! $guide && ! $live ) {
-		$issues[] = array( 'warning', "The quote box isn't on your shop yet, so shoppers can't see it.", 'Add to shop', superslice_url( 'superslice-quote-box' ) );
+		$issues[] = array( 'warning', "The quote box isn't on your shop yet.", 'Add to shop', superslice_url( 'superslice-quote-box' ) );
 	}
-	$ok = ! $issues && ! $guide;
-	superslice_card( 'Can shoppers get quotes?' );
-	superslice_badge( $ok ? 'success' : ( wp_list_filter( $issues, array( 0 => 'critical' ) ) ? 'critical' : 'warning' ), $ok ? 'Yes' : 'Not yet' );
-	if ( ! $issues ) {
-		echo '<p>' . esc_html( $ok ? 'Yes. Your quote box is on your shop and everything it needs is set up.' : 'Almost. Finish the steps above and they can.' ) . '</p>';
+	// While the guide is open it already says what's missing, so this card only appears for problems or once it's gone.
+	if ( $issues || ! $guide ) {
+		$critical = (bool) wp_list_filter( $issues, array( 0 => 'critical' ) );
+		superslice_card( 'Shop status', '<span class="superslice-badge superslice-badge-' . esc_attr( $issues ? ( $critical ? 'critical' : 'warning' ) : 'success' ) . '">' . esc_html( $issues ? 'Needs attention' : 'Taking quotes' ) . '</span>' );
+		if ( ! $issues ) {
+			echo '<p>Shoppers can get quotes. Your quote box is on your shop and everything it needs is set up.</p>';
+		}
+		foreach ( $issues as $i ) {
+			printf(
+				'<div class="superslice-row"><span class="dashicons dashicons-warning"></span><span>%s</span><a class="button" href="%s">%s</a></div>',
+				esc_html( $i[1] ), esc_url( $i[3] ), esc_html( $i[2] )
+			);
+		}
+		superslice_card_end();
 	}
-	foreach ( $issues as $i ) {
-		printf(
-			'<div class="superslice-row"><span class="dashicons dashicons-warning"></span><span>%s</span><a class="button" href="%s">%s</a></div>',
-			esc_html( $i[1] ), esc_url( $i[3] ), esc_html( $i[2] )
-		);
-	}
-	superslice_card_end();
 
 	superslice_usage_card();
 	superslice_home_setup( $setup, $pricing );
-
-	superslice_card( 'Latest quotes', '', '<a href="' . esc_url( superslice_url( 'superslice-quotes' ) ) . '">See all</a>' );
-	foreach ( array_slice( superslice_mock_quotes(), 0, 5 ) as $q ) {
-		$st = superslice_quote_status( $q['status'] );
-		printf(
-			'<div class="superslice-row" style="grid-template-columns:1fr auto auto"><div><strong>%s</strong><br><span class="superslice-muted">%s</span></div><span>%s</span><span>%s</span></div>',
-			esc_html( $q['file'] ),
-			esc_html( $q['material'] . ' · ' . wp_date( 'j M Y, H:i', $q['at'] ) ),
-			'priced' === $q['status'] ? wp_kses_post( superslice_money( $q['price'] ) ) : '',
-			'<span class="superslice-badge superslice-badge-' . esc_attr( $st[0] ) . '">' . esc_html( $st[1] ) . '</span>'
-		);
-	}
-	superslice_card_end();
 	superslice_page_end();
 }
 
@@ -115,10 +103,10 @@ function superslice_home_setup( array $setup, array $pricing ) {
 	$rows = array(
 		array( 'Printers and materials', superslice_printers_summary( $bits, $labels, $coloured ), superslice_url( 'superslice-printers' ) ),
 		array( 'Shoppers pick', implode( ' · ', $picks ), superslice_url( 'superslice-printers' ) ),
-		array( 'Prices', $pricing['lines'] ? count( $pricing['lines'] ) . ' price lines' : 'No prices yet', superslice_url( 'superslice-prices' ) ),
+		array( 'Prices', $pricing['lines'] ? implode( ' · ', wp_list_pluck( $pricing['lines'], 'name' ) ) : 'No prices yet', superslice_url( 'superslice-prices' ) ),
 	);
 	foreach ( $rows as $r ) {
-		printf( '<div class="superslice-row" style="grid-template-columns:1fr auto"><div><strong>%s</strong><br><span class="superslice-muted">%s</span></div><a href="%s">Change</a></div>', esc_html( $r[0] ), esc_html( $r[1] ), esc_url( $r[2] ) );
+		printf( '<div class="superslice-row superslice-row-2"><div><strong>%s</strong><br><span class="superslice-muted">%s</span></div><a href="%s">Change</a></div>', esc_html( $r[0] ), esc_html( $r[1] ), esc_url( $r[2] ) );
 	}
 	superslice_card_end();
 }
@@ -153,7 +141,7 @@ function superslice_page_quotes() {
 	$average  = $shoppers ? array_sum( wp_list_pluck( $shoppers, 'price' ) ) / count( $shoppers ) : 0;
 
 	superslice_page_start( 'Quotes', '<a class="page-title-action" href="' . esc_url( superslice_url( 'superslice-quote-box' ) . '#superslice-test' ) . '">Try a test quote</a>' );
-	superslice_card( 'Last 30 days', 'Quotes from shoppers only. Your test quotes are not counted.' );
+	superslice_card( 'Last 30 days', '<span class="superslice-muted">' . esc_html( 'Shoppers only, not your tests' ) . '</span>' );
 	$tiles = array(
 		array( 'Quotes', $quoted, '' ),
 		array( 'Priced', $priced, '' ),
@@ -172,18 +160,18 @@ function superslice_page_quotes() {
 	echo '</div>';
 	superslice_card_end();
 
-	echo '<form method="get"><input type="hidden" name="page" value="superslice-quotes"><p class="superslice-muted superslice-actions">';
+	echo '<form method="get" class="tablenav top"><input type="hidden" name="page" value="superslice-quotes"><div class="alignleft actions">';
 	foreach ( array(
 		'show'   => array( 'Show', array( 'all' => 'All quotes', 'shoppers' => 'From shoppers', 'tests' => 'Your test quotes' ) ),
 		'status' => array( 'Status', array( 'all' => 'Any status', 'priced' => 'Priced', 'failed' => "Couldn't price" ) ),
 	) as $name => $f ) {
-		echo '<label>' . esc_html( $f[0] ) . ' <select name="' . esc_attr( $name ) . '">';
+		echo '<label class="screen-reader-text" for="superslice-' . esc_attr( $name ) . '">' . esc_html( $f[0] ) . '</label><select id="superslice-' . esc_attr( $name ) . '" name="' . esc_attr( $name ) . '">';
 		foreach ( $f[1] as $v => $l ) {
 			printf( '<option value="%s" %s>%s</option>', esc_attr( $v ), selected( $v, 'show' === $name ? $show : $status, false ), esc_html( $l ) );
 		}
-		echo '</select></label> ';
+		echo '</select> ';
 	}
-	echo '<button class="button">Filter</button></p></form>';
+	echo '<button class="button">Filter</button></div></form>';
 
 	$per = 10;
 	echo '<table class="widefat striped"><thead><tr><th>File</th><th>Material</th><th>Print time</th><th>Price</th><th>Status</th><th>When</th></tr></thead><tbody>';
@@ -216,17 +204,13 @@ function superslice_page_plan() {
 	superslice_page_start( 'Plan & usage' );
 	superslice_usage_card( false );
 
-	superslice_card( 'Plan', 'Every plan has every feature. They differ only in how many quotes you get each month.' );
-	echo '<p>This shop is on the <strong>' . esc_html( $plans[ superslice_mock_usage()['plan'] ] ) . '</strong> plan.</p>';
-	echo '<p><a class="button" href="' . esc_url( SUPERSLICE_CONSOLE_URL ) . '" target="_blank" rel="noopener">Manage plan</a></p>';
-	superslice_card_end();
-
-	superslice_card( 'Superslice account', 'Your shop\'s prices, printers and quotes live in this Superslice account.' );
-	echo '<p>This shop uses the account <strong>' . esc_html( $conn['org_name'] ) . '</strong>.</p>';
-	echo '<p>Adding team members, choosing slicer versions and deleting your account are done in the Superslice console.</p>';
-	echo '<p><a class="button" href="' . esc_url( SUPERSLICE_CONSOLE_URL ) . '" target="_blank" rel="noopener">Open the Superslice console</a></p>';
+	superslice_card( 'Account' );
+	echo '<table class="form-table" role="presentation">';
+	echo '<tr><th scope="row">Plan</th><td><strong>' . esc_html( $plans[ superslice_mock_usage()['plan'] ] ) . '</strong><p class="description">Every plan has every feature. Plans differ only in quotes per month.</p></td></tr>';
+	echo '<tr><th scope="row">Superslice account</th><td><strong>' . esc_html( $conn['org_name'] ) . '</strong><p class="description">Billing, team members and account deletion are in the Superslice console.</p></td></tr></table>';
+	echo '<div class="superslice-actions"><a class="button" href="' . esc_url( SUPERSLICE_CONSOLE_URL ) . '" target="_blank" rel="noopener">Open the Superslice console</a>';
 	superslice_form( 'disconnect' );
-	echo '<p><button class="superslice-linkbtn">Disconnect this shop</button></p></form>';
+	echo '<button class="superslice-linkbtn">Disconnect this shop</button></form></div>';
 	superslice_card_end();
 	superslice_page_end( 'plan' );
 }

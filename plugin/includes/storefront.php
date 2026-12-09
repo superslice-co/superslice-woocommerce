@@ -54,7 +54,7 @@ function superslice_render_quote_box( $heading = true, $product_id = 0 ) {
 	wp_enqueue_style( 'superslice-quote-box', SUPERSLICE_URL . 'assets/quote-box.css', array(), SUPERSLICE_VERSION );
 	wp_enqueue_script( 'superslice-quote-box', SUPERSLICE_URL . 'assets/quote-box.js', array(), SUPERSLICE_VERSION, true );
 	$offer = superslice_offer();
-	$head  = $heading ? '<h2 class="superslice-qb-heading">Get an instant 3D printing quote</h2><p class="superslice-qb-text">Upload your 3D file to see the price and print time.</p>' : '';
+	$head  = $heading ? '<h2 class="superslice-qb-heading">Get an instant 3D printing quote</h2>' : '';
 	if ( ! $offer ) {
 		$msg = current_user_can( SUPERSLICE_CAP )
 			? 'Only you can see this. Finish setup in Superslice and this box starts giving prices.'

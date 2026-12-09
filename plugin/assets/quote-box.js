@@ -103,15 +103,13 @@
 				.finally( function () { go.removeAttribute( 'disabled' ); } );
 		}
 
+		// The picks the price was worked out for are still on screen above it, so the result shows only what's new.
 		function priced( q ) {
-			var specs = [];
-			q.specs.forEach( function ( s ) { specs.push( el( 'dt', {}, s[ 0 ] ), el( 'dd', {}, s[ 1 ] ) ); } );
 			var qty = el( 'input', { type: 'number', name: 'quantity', min: '1', max: '100', value: '1' } );
-			var note = el( 'textarea', { name: 'note', rows: '2', maxlength: '500', placeholder: 'Anything the shop should know, like a deadline or which side should look best' } );
+			var note = el( 'textarea', { name: 'note', rows: '2', maxlength: '500', placeholder: 'A deadline, or which side should look best' } );
 			result.replaceChildren( el( 'div', { 'class': 'superslice-qb-result' },
 				el( 'p', { 'class': 'superslice-qb-price' }, q.price ),
-				el( 'p', { 'class': 'superslice-qb-facts' }, el( 'span', {}, q.grams + ' g of material' ), el( 'span', {}, 'Prints in about ' + q.time ) ),
-				el.apply( null, [ 'dl', { 'class': 'superslice-qb-specs' } ].concat( specs ) ),
+				el( 'p', { 'class': 'superslice-qb-facts' }, el( 'span', {}, 'Prints in about ' + q.time ), el( 'span', {}, q.grams + ' g of material' ) ),
 				el( 'form', { method: 'post', action: '' },
 					el( 'input', { type: 'hidden', name: 'superslice_add_quote', value: q.id } ),
 					el( 'input', { type: 'hidden', name: 'superslice_product', value: String( config.product || '' ) } ),

@@ -3,10 +3,10 @@
 defined( 'ABSPATH' ) || exit;
 
 const SUPERSLICE_BASIS = array(
-	'gram'    => array( 'label' => 'Per gram of material', 'help' => 'Charged on the filament the print uses, supports included.' ),
-	'hour'    => array( 'label' => 'Per hour of printing', 'help' => "Charged on how long your printer takes. Covers power, wear and your machine's time." ),
-	'order'   => array( 'label' => 'Once per order', 'help' => 'A fixed fee on every order, such as handling or packing.' ),
-	'percent' => array( 'label' => 'Percent on top', 'help' => 'Added on top of the other charges, such as a profit margin.' ),
+	'gram'    => 'Per gram of material',
+	'hour'    => 'Per hour of printing',
+	'order'   => 'Once per order',
+	'percent' => 'Percent on top',
 );
 
 function superslice_connection() {

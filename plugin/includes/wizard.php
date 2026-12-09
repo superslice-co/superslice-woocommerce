@@ -8,7 +8,6 @@ function superslice_wizard_steps() {
 		'welcome'   => array(
 			'heading' => 'Welcome to Superslice',
 			'title'   => 'Instant 3D printing quotes on your shop',
-			'why'     => '',
 			'ready'   => function () {
 				return true;
 			},
@@ -17,7 +16,6 @@ function superslice_wizard_steps() {
 		),
 		'slicer'    => array(
 			'title'  => 'Which slicer do you use?',
-			'why'    => 'A slicer is the program that turns a 3D file into a print, like Bambu Studio. We price with the same one, so our numbers match yours.',
 			'ready'  => function () {
 				return true;
 			},
@@ -26,7 +24,6 @@ function superslice_wizard_steps() {
 		),
 		'printer'   => array(
 			'title'  => 'Which printers do you print orders on?',
-			'why'    => 'Print time depends on the printer and nozzle, so we price on yours.',
 			'ready'  => function ( $s ) {
 				return (bool) $s['slicers'];
 			},
@@ -35,7 +32,6 @@ function superslice_wizard_steps() {
 		),
 		'materials' => array(
 			'title'  => 'Which materials can shoppers order?',
-			'why'    => 'Shoppers pick one of these when they upload their file.',
 			'ready'  => function ( $s ) {
 				return (bool) $s['printers'];
 			},
@@ -44,7 +40,6 @@ function superslice_wizard_steps() {
 		),
 		'pricing'   => array(
 			'title'  => 'How much do you charge?',
-			'why'    => 'We filled in typical prices. Keep them or change them. You can fine-tune them any time.',
 			'ready'  => function ( $s ) {
 				return (bool) $s['materials'];
 			},
@@ -54,7 +49,6 @@ function superslice_wizard_steps() {
 		'done'      => array(
 			'heading' => "You're set up",
 			'title'   => 'Your quote box is ready to add to your shop',
-			'why'     => "Here's what shoppers will be able to order.",
 			'ready'   => function ( $s ) {
 				return (bool) $s['completed_at'];
 			},
@@ -100,7 +94,7 @@ function superslice_page_setup() {
 
 	if ( ! $def['save'] ) {
 		superslice_page_start( $def['heading'] );
-		superslice_card( $def['title'], $def['why'] );
+		superslice_card( $def['title'] );
 		call_user_func( $def['render'], $setup );
 		superslice_card_end();
 		superslice_page_end();
@@ -110,14 +104,9 @@ function superslice_page_setup() {
 	$qs = superslice_wizard_questions( $steps );
 	$i  = (int) array_search( $step, $qs, true );
 	superslice_page_start( $editing ? 'Change your setup' : 'Set up quoting' );
-	superslice_card( $def['title'], $def['why'] );
+	superslice_card( $def['title'], $editing ? '' : '<span class="superslice-muted">' . esc_html( sprintf( 'Step %d of %d', $i + 1, count( $qs ) ) ) . '</span>' );
 	if ( ! $editing ) {
-		printf(
-			'<p class="superslice-muted">%s</p><progress class="superslice-progress" value="%d" max="%d"></progress>',
-			esc_html( sprintf( 'Step %d of %d', $i + 1, count( $qs ) ) ),
-			(int) $i + 1,
-			count( $qs )
-		);
+		printf( '<progress class="superslice-progress" value="%d" max="%d"></progress>', (int) $i + 1, count( $qs ) );
 	}
 	superslice_form( 'wizard', array( 'step' => $step ) );
 	call_user_func( $def['render'], $setup );
@@ -142,7 +131,7 @@ function superslice_step_welcome() {
 	foreach ( $how as $n => $h ) {
 		printf( '<div><span class="dashicons %s"></span><p><strong>%s</strong></p><p class="superslice-muted">%s</p></div>', esc_attr( $h[0] ), esc_html( ( $n + 1 ) . '. ' . $h[1] ), esc_html( $h[2] ) );
 	}
-	echo '</div><p>To get started, answer 4 quick questions about your printers, materials and prices. It takes about 3 minutes, and you can change every answer later.</p>';
+	echo '</div><p>4 questions, about 3 minutes. You can change every answer later.</p>';
 	echo '<p><a class="button button-primary" href="' . esc_url( superslice_url( 'superslice-setup', array( 'step' => 'slicer' ) ) ) . '">Start setup</a></p>';
 }
 
@@ -157,7 +146,7 @@ function superslice_step_slicer( array $setup ) {
 			esc_html( $s['hint'] )
 		);
 	}
-	echo '</div><p class="description">' . esc_html( "Not sure? Pick the one made by your printer's brand. Use more than one slicer? Tick them all." ) . '</p>';
+	echo '</div><p class="description">' . esc_html( "The program you print from. We price with the same one, so our numbers match yours. Use more than one? Tick them all." ) . '</p>';
 }
 
 function superslice_save_slicer( array $setup ) {
@@ -179,7 +168,6 @@ function superslice_save_slicer( array $setup ) {
 
 function superslice_step_printer( array $setup ) {
 	$cat = superslice_catalogue()['slicers'];
-	echo '<p class="description">Tick your printer, then every nozzle size you own. Most printers come with a 0.4 mm nozzle.</p>';
 	foreach ( $setup['slicers'] as $sid ) {
 		echo '<h3>' . esc_html( $cat[ $sid ]['label'] ) . '</h3><table class="widefat striped"><thead><tr><th>Printer</th><th>Nozzle sizes</th></tr></thead><tbody>';
 		foreach ( $cat[ $sid ]['printers'] as $i => $p ) {
@@ -193,7 +181,7 @@ function superslice_step_printer( array $setup ) {
 		}
 		echo '</tbody></table>';
 	}
-	echo '<p><a href="mailto:hello@superslice.co?subject=Missing%20printer">' . esc_html( "Don't see your printer? Tell us which one." ) . '</a></p>';
+	echo '<p class="description">Tick each printer and every nozzle size you own. Most come with 0.4 mm. <a href="mailto:hello@superslice.co?subject=Missing%20printer">' . esc_html( "Printer missing? Tell us." ) . '</a></p>';
 }
 
 function superslice_save_printer( array $setup ) {
@@ -229,7 +217,7 @@ function superslice_step_materials( array $setup ) {
 	foreach ( $cat['materials'] as $label ) {
 		printf( '<label><input type="checkbox" name="materials[]" value="%s" %s> %s</label>', esc_attr( $label ), checked( in_array( $label, $chosen, true ), true, false ), esc_html( $label ) );
 	}
-	echo '</div><p class="description">' . esc_html( ( $first ? 'We ticked Generic PLA and PETG, the two most common. ' : '' ) . '"Generic" fits most filament brands. You can rename materials and add colours after setup.' ) . '</p>';
+	echo '</div><p class="description">' . esc_html( ( $first ? 'PLA and PETG are the most common. ' : '' ) . 'Shoppers pick one of these. Generic fits most brands. Rename them and add colours later.' ) . '</p>';
 }
 
 function superslice_save_materials( array $setup ) {
@@ -256,9 +244,9 @@ function superslice_step_pricing() {
 	$gram  = superslice_rate( $p, 'gram' );
 	$hour  = superslice_rate( $p, 'hour' );
 	$rows  = array(
-		array( 'gram', 'Per gram of material', null === $gram ? $d['gram'] : $gram, 'Covers the filament plus your profit. Charged on what the print uses, supports included.' ),
-		array( 'hour', 'Per hour of printing', null === $hour ? $d['hour'] : $hour, "Covers power, machine wear and your time. Use 0 if you don't charge for time." ),
-		array( 'minimum', 'Smallest order', $p['lines'] ? $p['minimum'] : $d['minimum'], 'No quote costs less than this, so tiny prints are still worth it.' ),
+		array( 'gram', 'Per gram of material', null === $gram ? $d['gram'] : $gram, 'Filament plus your profit, supports included.' ),
+		array( 'hour', 'Per hour of printing', null === $hour ? $d['hour'] : $hour, 'Power, wear and your time. 0 if you don\'t charge for time.' ),
+		array( 'minimum', 'Smallest order', $p['lines'] ? $p['minimum'] : $d['minimum'], 'No quote costs less than this.' ),
 	);
 	echo '<div data-superslice-sample data-currency="' . esc_attr( $cur ) . '"><table class="form-table" role="presentation">';
 	foreach ( $rows as $r ) {
@@ -267,7 +255,7 @@ function superslice_step_pricing() {
 		echo esc_html( get_woocommerce_currency_symbol( $cur ) ) . ' <input id="superslice-' . esc_attr( $r[0] ) . '" name="' . esc_attr( $r[0] ) . '" type="text" inputmode="decimal" class="small-text" value="' . esc_attr( $r[2] ) . '" required' . ( $is_min ? ' data-minimum' : '' ) . '>';
 		echo '<p class="description">' . esc_html( $r[3] ) . '</p></td></tr>';
 	}
-	echo '</table><div class="notice notice-info inline"><p>Example: a 50 g print that takes 3 hours costs <strong data-superslice-out></strong>. Change the numbers above and this updates. Need packing fees or a profit margin on top? Add them on the Prices page after setup.</p></div></div>';
+	echo '<tr><th scope="row">Example</th><td>A 50 g print that takes 3 hours costs <strong data-superslice-out></strong><p class="description">Typical prices, filled in for you. Add packing fees or a margin on the Prices page later.</p></td></tr></table></div>';
 }
 
 function superslice_save_pricing( array $setup ) {
@@ -301,15 +289,12 @@ function superslice_step_done( array $setup ) {
 	foreach ( superslice_printer_models( $setup['printers'] ) as $m ) {
 		$names[] = $m['label'] . ' ' . implode( ', ', $m['nozzles'] ) . ' mm (' . $cat[ $m['slicer'] ]['label'] . ')';
 	}
-	echo '<p><strong>Printers</strong><br>' . esc_html( implode( ', ', $names ) ) . '</p><p><strong>Materials</strong><br>';
-	foreach ( superslice_material_labels( $setup ) as $l ) {
-		superslice_badge( 'info', $l );
-		echo ' ';
-	}
-	echo '</p><p><strong>Prices</strong><br>A 50 g print that takes 3 hours costs ' . superslice_money( superslice_sample_price( superslice_pricing() ) ) . '.</p><hr>';
-	echo '<h3>Last step: put the quote box on your shop</h3><p>The button makes a page called "Get a 3D print quote" with the quote box on it. You can change its title, add it to your menu, or place the quote box on any other page.</p><p class="superslice-actions">';
-	superslice_form( 'create_page', array(), array( 'style' => 'display:inline' ) );
-	echo '<button class="button button-primary">Create my quote page</button></form> ';
-	echo '<a class="button" href="' . esc_url( superslice_url( 'superslice-quote-box' ) . '#superslice-test' ) . '">Try a test quote first</a> ';
-	echo '<a class="button button-link" href="' . esc_url( superslice_url() ) . '">Go to home</a></p>';
+	echo '<table class="form-table" role="presentation"><tr><th scope="row">Printers</th><td>' . esc_html( implode( ', ', $names ) ) . '</td></tr>';
+	echo '<tr><th scope="row">Materials</th><td>' . esc_html( implode( ', ', superslice_material_labels( $setup ) ) ) . '</td></tr>';
+	echo '<tr><th scope="row">Prices</th><td>A 50 g print that takes 3 hours costs ' . superslice_money( superslice_sample_price( superslice_pricing() ) ) . '</td></tr></table>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- superslice_money escapes
+	echo '<h3>Put the quote box on your shop</h3><p>This makes a page called "Get a 3D print quote". Add it to your menu, or place the box elsewhere later.</p><div class="superslice-actions">';
+	superslice_form( 'create_page' );
+	echo '<button class="button button-primary">Create my quote page</button></form>';
+	echo '<a class="button" href="' . esc_url( superslice_url( 'superslice-quote-box' ) . '#superslice-test' ) . '">Try a test quote first</a>';
+	echo '<a href="' . esc_url( superslice_url() ) . '">Go to home</a></div>';
 }

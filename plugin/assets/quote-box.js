@@ -23,7 +23,7 @@
 		var config = JSON.parse( box.getAttribute( 'data-config' ) );
 		var offer = config.offer;
 		var body = box.querySelector( '[data-qb-body]' );
-		var state = { file: null, material: offer.materials[ 0 ].label, colour: '', printer: offer.printers[ 0 ] || '', nozzle: offer.nozzles[ 0 ] || '', quality: offer.qualities[ 0 ] || '', infill: offer.infills[ 0 ] || '', supports: false };
+		var state = { file: null, material: offer.materials[ 0 ].label, colour: '', printer: offer.printers[ 0 ] || '', nozzle: offer.nozzles[ 0 ] || '', quality: offer.quality, infill: offer.infill, supports: false };
 		if ( offer.nozzles.indexOf( '0.4' ) >= 0 ) { state.nozzle = '0.4'; }
 		var fields = el( 'div', { 'class': 'superslice-qb-fields' } );
 		var result = el( 'div', { 'aria-live': 'polite' } );

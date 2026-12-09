@@ -33,7 +33,19 @@ function superslice_offer() {
 	$offer['nozzles']   = $choice['nozzle'] && count( $sizes ) > 1 ? $sizes : array();
 	$offer['qualities'] = $choice['quality'] ? array_values( $print['qualities'] ? $print['qualities'] : $cat['qualities'] ) : array();
 	$offer['infills']   = $choice['infill'] ? array_values( $print['infills'] ? $print['infills'] : $cat['infills'] ) : array();
+	// Shoppers start on the copartner's own quality and infill, else the everyday ones, never on the first in the list.
+	$offer['quality'] = superslice_first_in( $offer['qualities'], array( $print['quality'], '0.20mm Standard' ) );
+	$offer['infill']  = superslice_first_in( $offer['infills'], array( $print['infill'], '15' ) );
 	return $offer;
+}
+
+function superslice_first_in( array $list, array $wanted ) {
+	foreach ( $wanted as $w ) {
+		if ( '' !== $w && in_array( $w, $list, true ) ) {
+			return $w;
+		}
+	}
+	return $list ? $list[0] : '';
 }
 
 /* ---------- Rendering: one function for the shortcode, the block and the product page ---------- */
@@ -98,10 +110,23 @@ add_action( 'wp', function () {
 	}
 	remove_action( 'woocommerce_single_product_summary', 'woocommerce_template_single_price', 10 );
 	remove_action( 'woocommerce_single_product_summary', 'woocommerce_template_single_add_to_cart', 30 );
+	// Storefront's sticky bar would offer the product at its placeholder price without a quote.
+	remove_action( 'storefront_after_footer', 'storefront_sticky_single_add_to_cart', 999 );
 	add_action( 'woocommerce_single_product_summary', function () {
 		echo superslice_render_quote_box( false, get_the_ID() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts
 	}, 25 );
 } );
+
+// In shop listings a quote product has no price of its own, so it says how it's priced and links to its quote box.
+add_filter( 'woocommerce_get_price_html', function ( $html, $product ) {
+	return superslice_is_quote_product( $product->get_id() ) ? esc_html( 'Priced from your 3D file' ) : $html;
+}, 10, 2 );
+add_filter( 'woocommerce_loop_add_to_cart_link', function ( $html, $product ) {
+	if ( ! superslice_is_quote_product( $product->get_id() ) ) {
+		return $html;
+	}
+	return sprintf( '<a href="%s" class="button wp-element-button">%s</a>', esc_url( $product->get_permalink() ), esc_html( 'Get a quote' ) );
+}, 10, 2 );
 
 /* ---------- Where the box is placed, for the admin ---------- */
 

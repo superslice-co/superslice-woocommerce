@@ -1,0 +1,32 @@
+/* Sits in any theme: fonts, colours and buttons come from the theme. Only the swatches, drop area and result carry our look. */
+.superslice-qb { --qb-line: color-mix(in srgb, currentColor 22%, transparent); --qb-accent: #97d9c2; border: 1px solid var(--qb-line); border-radius: 8px; padding: 20px; margin: 1.5em 0; font: inherit; color: inherit; max-width: 640px; }
+.superslice-qb * { box-sizing: border-box; }
+.superslice-qb-heading { margin: 0 0 .25em; font-size: 1.25em; }
+.superslice-qb-text, .superslice-qb-muted { margin: 0 0 1em; opacity: .7; }
+.superslice-qb-notice { padding: 10px 12px; border: 1px dashed var(--qb-line); border-radius: 6px; margin: 0; }
+.superslice-qb-drop { display: block; border: 2px dashed var(--qb-line); border-radius: 8px; padding: 24px 12px; text-align: center; cursor: pointer; margin-bottom: 1em; overflow-wrap: anywhere; }
+.superslice-qb-drop:hover, .superslice-qb-drop.is-over, .superslice-qb-drop:focus-within { border-color: var(--qb-accent); background: color-mix(in srgb, var(--qb-accent) 14%, transparent); }
+.superslice-qb-drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.superslice-qb-fields { display: grid; gap: 12px; }
+.superslice-qb-field { display: block; margin: 0; padding: 0; border: 0; background: none; }
+.superslice-qb-field legend { padding: 0; margin: 0; background: none; font-weight: inherit; }
+.superslice-qb-field select, .superslice-qb-field input[type=number], .superslice-qb-field textarea { display: block; width: 100%; margin-top: 4px; }
+.superslice-qb-check { display: flex; gap: 8px; align-items: center; }
+.superslice-qb-swatches { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 6px; }
+.superslice-qb-swatch { position: relative; cursor: pointer; }
+.superslice-qb-swatch input { position: absolute; opacity: 0; inset: 0; }
+.superslice-qb-swatch span { display: block; width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--qb-line); }
+.superslice-qb-swatch input:checked + span { outline: 2px solid currentColor; outline-offset: 2px; }
+.superslice-qb-swatch input:focus-visible + span { outline: 2px solid var(--qb-accent); outline-offset: 2px; }
+.superslice-qb-actions { display: flex; gap: 12px; align-items: flex-end; margin-top: 1em; }
+.superslice-qb-actions .superslice-qb-field { width: 6em; }
+.superslice-qb-result { margin-top: 1.25em; padding-top: 1.25em; border-top: 1px solid var(--qb-line); border-left: 3px solid var(--qb-accent); padding-left: 14px; }
+.superslice-qb-price { font-size: 2em; font-weight: 700; line-height: 1.1; margin: 0 0 .25em; font-variant-numeric: tabular-nums; }
+.superslice-qb-facts { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 0 0 1em; opacity: .75; }
+.superslice-qb-specs { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0 0 1em; }
+.superslice-qb-specs dt { opacity: .7; margin: 0; }
+.superslice-qb-specs dd { margin: 0; }
+.superslice-qb-error { margin: 1em 0 0; padding: 10px 12px; border: 1px solid #d63638; border-radius: 6px; color: #b32d2e; }
+.superslice-qb-spinner { display: inline-block; width: 1em; height: 1em; margin-right: .5em; vertical-align: -.15em; border: 2px solid var(--qb-line); border-top-color: var(--qb-accent); border-radius: 50%; animation: superslice-spin .8s linear infinite; }
+@keyframes superslice-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .superslice-qb-spinner { animation: none; } }

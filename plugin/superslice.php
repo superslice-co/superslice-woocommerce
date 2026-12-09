@@ -30,6 +30,7 @@ function superslice_boot() {
 	}
 	require_once SUPERSLICE_DIR . 'includes/mock-catalogue.php';
 	require_once SUPERSLICE_DIR . 'includes/data.php';
+	require_once SUPERSLICE_DIR . 'includes/storefront.php';
 	require_once SUPERSLICE_DIR . 'includes/admin.php';
 	require_once SUPERSLICE_DIR . 'includes/actions.php';
 	require_once SUPERSLICE_DIR . 'includes/wizard.php';

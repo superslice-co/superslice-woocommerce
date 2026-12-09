@@ -15,7 +15,7 @@ function superslice_page_home() {
 	}
 	$setup   = superslice_setup();
 	$pricing = superslice_pricing();
-	$live    = superslice_quote_page_live( $setup );
+	$live    = superslice_has_placement( $setup );
 	superslice_page_start( 'Superslice' );
 
 	$guide = ! $setup['guide_dismissed'];
@@ -23,7 +23,7 @@ function superslice_page_home() {
 		$steps = array(
 			array( 'Choose your printers, materials and prices', 'Done in the setup you just finished. You can change it any time.', true, 'Review', superslice_url( 'superslice-printers' ), false ),
 			array( 'Try a test quote', 'Price a sample file the way a shopper would, to check your prices look right.', (bool) $setup['test_quoted_at'], 'Try a test quote', superslice_url( 'superslice-quote-box' ) . '#superslice-test', false ),
-			array( 'Add the quote box to your shop', 'Makes a page with the quote box on it. Add it to your menu when you are ready.', $live, 'Add to shop', superslice_url( 'superslice-quote-box' ), false ),
+			array( 'Add the quote box to your shop', 'On a page of its own, on your product pages, or anywhere with the quote box block.', $live, 'Add to shop', superslice_url( 'superslice-quote-box' ), false ),
 		);
 		$done  = count( array_filter( wp_list_pluck( $steps, 2 ) ) );
 		$next  = array_search( false, wp_list_pluck( $steps, 2 ), true );

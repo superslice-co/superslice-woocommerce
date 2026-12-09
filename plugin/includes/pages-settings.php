@@ -160,16 +160,39 @@ function superslice_page_quote_box() {
 	$live  = superslice_quote_page_live( $setup );
 	superslice_page_start( 'Quote box' );
 
-	superslice_card( 'On your shop', 'The quote box is where shoppers upload a 3D file and get a price.' );
+	superslice_card( 'The quote page', 'A page of its own with the quote box on it. Add it to your menu.' );
 	superslice_badge( $live ? 'success' : 'warning', $live ? 'Live' : 'Not added yet' );
 	if ( $live ) {
 		echo '<p>Shoppers can see your quote box on the page "' . esc_html( get_the_title( $setup['quote_page_id'] ) ) . '". To move it or change its heading, edit the page.</p><p>';
 		echo '<a class="button button-primary" href="' . esc_url( get_permalink( $setup['quote_page_id'] ) ) . '" target="_blank" rel="noopener">View the page</a> ';
 		echo '<a class="button" href="' . esc_url( get_edit_post_link( $setup['quote_page_id'], 'raw' ) ) . '" target="_blank" rel="noopener">Edit the page</a></p>';
 	} else {
-		echo '<ol><li>Click "Add to my shop". We make a page called "Get a 3D print quote" with the quote box on it.</li><li>Change its title or add it to your menu if you like.</li></ol>';
 		superslice_form( 'create_page' );
-		echo '<p><button class="button button-primary">Add to my shop</button></p></form>';
+		echo '<p>We make a page called "Get a 3D print quote" with the quote box on it.</p><p><button class="button button-primary">Create my quote page</button></p></form>';
+	}
+	superslice_card_end();
+
+	$products = superslice_quote_products();
+	superslice_card( 'Product pages', 'Shoppers upload a file on the product page instead of seeing a fixed price.' );
+	superslice_badge( $products ? 'success' : 'info', $products ? count( $products ) . ( 1 === count( $products ) ? ' product' : ' products' ) : 'None yet' );
+	if ( $products ) {
+		echo '<ul>';
+		foreach ( $products as $pid ) {
+			printf( '<li>%s <a href="%s">Edit</a> &middot; <a href="%s" target="_blank" rel="noopener">View</a></li>', esc_html( get_the_title( $pid ) ), esc_url( get_edit_post_link( $pid, 'raw' ) ), esc_url( get_permalink( $pid ) ) );
+		}
+		echo '</ul>';
+	}
+	echo '<p class="description">To add it to a product, open the product, tick "Quote with Superslice" under General, and update.</p>';
+	superslice_card_end();
+
+	$pages = superslice_block_pages( $setup );
+	superslice_card( 'Quote box block', 'Put the quote box anywhere in the block editor.' );
+	echo '<p>In the block inserter, add the block called "Superslice quote box".</p>';
+	if ( $pages ) {
+		echo '<p class="description">Used on: ';
+		echo wp_kses_post( implode( ', ', array_map( function ( $pid ) {
+			return '<a href="' . esc_url( get_permalink( $pid ) ) . '">' . esc_html( get_the_title( $pid ) ) . '</a>';
+		}, $pages ) ) ) . '</p>';
 	}
 	superslice_card_end();
 

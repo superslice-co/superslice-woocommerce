@@ -255,13 +255,15 @@ function superslice_scale_factor( $percent, $unit ) {
 	return $p / 100 * SUPERSLICE_UNITS[ $unit ];
 }
 
-/**
- * Scales an STL. ASCII when the start reads as STL text: many binary files also begin with "solid", so the text must
- * also hold "facet" and no NUL bytes. A uniform scale leaves the normals as they are.
- */
-function superslice_scale_stl( $bytes, $factor ) {
+/** ASCII when the start reads as STL text: many binary files also begin with "solid", so it must also hold "facet" and no NUL bytes. */
+function superslice_stl_is_ascii( $bytes ) {
 	$head = substr( $bytes, 0, 1024 );
-	if ( ! preg_match( '/^\s*solid/', $head ) || false === strpos( $head, 'facet' ) || false !== strpos( $head, "\0" ) ) {
+	return preg_match( '/^\s*solid/', $head ) && false !== strpos( $head, 'facet' ) && false === strpos( $head, "\0" );
+}
+
+/** Scales an STL. A uniform scale leaves the normals as they are. */
+function superslice_scale_stl( $bytes, $factor ) {
+	if ( ! superslice_stl_is_ascii( $bytes ) ) {
 		if ( strlen( $bytes ) < 84 ) {
 			return $bytes;
 		}
@@ -579,6 +581,95 @@ add_action( 'superslice_daily', function () {
 	$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->prefix}superslice_limits WHERE hour < %d", (int) floor( time() / HOUR_IN_SECONDS ) - 1 ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 } );
 
+/* ---------- Checking an upload ---------- */
+
+// A 3MF unzips to at most this much; past it the file is treated as a zip bomb.
+const SUPERSLICE_3MF_UNZIPPED = 2 * GB_IN_BYTES;
+
+/**
+ * Whether text holds PHP, or a phar's end marker. Binary data is only searched for the long markers: the three bytes of
+ * "<?=" turn up by chance in a large binary file.
+ */
+function superslice_has_php( $text, $binary = false ) {
+	return false !== stripos( $text, '<?php' ) || false !== stripos( $text, '__halt_compiler' ) || ( ! $binary && false !== strpos( $text, '<?=' ) );
+}
+
+/**
+ * Whether an upload is the 3D file its extension says and carries no PHP, since the shop keeps it on the server.
+ * $path is the uploaded file, $bytes its contents.
+ */
+function superslice_model_ok( $ext, $path, $bytes ) {
+	return 'stl' === $ext ? superslice_stl_ok( $bytes ) : ! superslice_has_php( $bytes, true ) && superslice_3mf_ok( $path );
+}
+
+/**
+ * ASCII STL is all text. Binary STL is an 80-byte header, 50-byte triangles and maybe a few bytes over: only those
+ * triangles are binary. A zip, gzip or bzip2 archive renamed .stl is turned away, since PHP can run code from inside one.
+ */
+function superslice_stl_ok( $bytes ) {
+	if ( superslice_stl_is_ascii( $bytes ) ) {
+		return ! superslice_has_php( $bytes );
+	}
+	$triangles = intdiv( strlen( $bytes ) - 84, 50 );
+	if ( $triangles < 1 || preg_match( '/^(PK\x03\x04|\x1f\x8b|BZh)/', $bytes ) || false !== strpos( substr( $bytes, -65557 ), "PK\x05\x06" ) ) {
+		return false;
+	}
+	return ! superslice_has_php( substr( $bytes, 0, 84 ) ) && ! superslice_has_php( substr( $bytes, 84 + $triangles * 50 ) ) && ! superslice_has_php( $bytes, true );
+}
+
+/**
+ * A 3MF is a zip with a .model part. Every part is read through: none may be named like a script or hold PHP. Only the
+ * 3MF's own text parts are searched as text; pictures, meshes and attachments like PDFs are binary. The raw zip, with its
+ * names and comments, is searched by superslice_model_ok.
+ */
+function superslice_3mf_ok( $path ) {
+	// ponytail: hosts without the zip extension can't take 3MF files; read the zip with PclZip if shops on such hosts ask.
+	if ( ! class_exists( 'ZipArchive' ) ) {
+		return false;
+	}
+	$zip = new ZipArchive();
+	if ( true !== $zip->open( $path ) ) {
+		return false;
+	}
+	$ok        = $zip->numFiles > 0 && $zip->numFiles <= 10000 && ! superslice_has_php( (string) $zip->getArchiveComment() );
+	$read      = 0;
+	$has_model = false;
+	for ( $i = 0; $ok && $i < $zip->numFiles; $i++ ) {
+		$name = (string) $zip->getNameIndex( $i );
+		// A second part under the same name would hide behind the first, since parts are opened by name.
+		if ( $zip->locateName( $name ) !== $i || superslice_has_php( $name ) || preg_match( '/\.(php\d*|phtml|phar|pht|phps|cgi|pl|py|sh|asp|aspx|jsp|exe)$|(^|\/)\.(htaccess|user\.ini)$/i', $name ) ) {
+			$ok = false;
+			break;
+		}
+		if ( '/' === substr( $name, -1 ) ) {
+			$ok = 0 === (int) $zip->statIndex( $i )['size'];
+			continue;
+		}
+		$has_model = $has_model || (bool) preg_match( '/\.model$/i', $name );
+		$binary    = ! preg_match( '/\.(model|rels|xml|config|json|gcode|txt|md5)$/i', $name );
+		$stream    = $zip->getStream( $name );
+		if ( ! $stream ) {
+			$ok = false;
+			break;
+		}
+		$carry = '';
+		while ( $ok && ! feof( $stream ) ) {
+			$chunk = fread( $stream, MB_IN_BYTES ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+			if ( false === $chunk ) {
+				$ok = false;
+				break;
+			}
+			$read += strlen( $chunk );
+			// The last bytes of the chunk before ride along, so a tag split across two reads is still found.
+			$ok    = $read <= SUPERSLICE_3MF_UNZIPPED && ! superslice_has_php( $carry . $chunk, $binary );
+			$carry = substr( $chunk, -14 );
+		}
+		fclose( $stream ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+	}
+	$zip->close();
+	return $ok && $has_model;
+}
+
 function superslice_upload_dir() {
 	$dir = trailingslashit( wp_upload_dir()['basedir'] ) . 'superslice';
 	if ( ! is_dir( $dir ) ) {
@@ -589,9 +680,13 @@ function superslice_upload_dir() {
 	return $dir;
 }
 
-/** Keeps a file for the shop to print, named so its quote can be found, and returns the path. */
+/**
+ * Keeps a file for the shop to print and returns the path. The shopper's name loses its inner dots, so x.php.stl can't
+ * leave a second extension a server would run; the random prefix keeps names from colliding or being guessed.
+ */
 function superslice_keep_file( $name, $bytes ) {
-	$path = superslice_upload_dir() . '/' . strtolower( wp_generate_password( 20, false ) ) . '-' . $name;
+	$base = str_replace( '.', '-', pathinfo( $name, PATHINFO_FILENAME ) );
+	$path = superslice_upload_dir() . '/' . strtolower( wp_generate_password( 20, false ) ) . '-' . $base . '.' . strtolower( pathinfo( $name, PATHINFO_EXTENSION ) );
 	return false === file_put_contents( $path, $bytes ) ? false : $path; // phpcs:ignore WordPress.WP.AlternativeFunctions
 }
 

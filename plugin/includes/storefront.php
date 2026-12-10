@@ -214,9 +214,12 @@ function superslice_rest_quote( WP_REST_Request $request ) {
 		return superslice_quote_error( 'size_range' );
 	}
 	$bytes = file_get_contents( $file['tmp_name'] ); // phpcs:ignore WordPress.WP.AlternativeFunctions
-	// The file at the size it was priced, so the shop prints what the shopper paid for.
+	// The file at the size it was priced, so the shop prints what the shopper paid for. Checked as kept.
 	if ( 1 != $q['scale'] ) { // phpcs:ignore Universal.Operators.StrictComparisons -- a float factor
 		$bytes = superslice_scale_stl( $bytes, $q['scale'] );
+	}
+	if ( ! superslice_model_ok( strtolower( pathinfo( $name, PATHINFO_EXTENSION ) ), $file['tmp_name'], $bytes ) ) {
+		return superslice_quote_error( 'wrong_type' );
 	}
 	$path = superslice_keep_file( $name, $bytes );
 	if ( ! $path ) {
@@ -228,7 +231,7 @@ function superslice_rest_quote( WP_REST_Request $request ) {
 		list( $code, $status ) = superslice_refusal( $token );
 		return superslice_quote_error( $code, $status );
 	}
-	return superslice_quote_view( $token['token'], $token );
+	return superslice_cart_view( $token['token'], $token );
 }
 
 function superslice_rest_poll( WP_REST_Request $request ) {
@@ -237,7 +240,22 @@ function superslice_rest_poll( WP_REST_Request $request ) {
 	if ( ! $quote ) {
 		return superslice_quote_error( 'not_found', 404 );
 	}
-	return superslice_quote_view( $token, $quote );
+	return superslice_cart_view( $token, $quote );
+}
+
+/**
+ * The shopper's view of a quote, with the nonce its Add to cart form posts back. The quote routes run logged out (see
+ * rest_authentication_errors above), so the nonce is made for whoever the login cookie names.
+ */
+function superslice_cart_view( $token, array $quote ) {
+	$view = superslice_quote_view( $token, $quote );
+	if ( 'priced' === $quote['status'] ) {
+		$was = get_current_user_id();
+		wp_set_current_user( (int) wp_validate_auth_cookie( '', 'logged_in' ) );
+		$view['nonce'] = wp_create_nonce( 'superslice_add_quote' );
+		wp_set_current_user( $was );
+	}
+	return $view;
 }
 
 /* ---------- The cart: the quoted price, from the stored quote only ---------- */
@@ -265,23 +283,27 @@ function superslice_priced_quote( $token ) {
 }
 
 add_action( 'wp_loaded', function () {
-	// phpcs:disable WordPress.Security.NonceVerification.Missing -- the quote token is unguessable, and the price never comes from the request
-	if ( empty( $_POST['superslice_add_quote'] ) || is_admin() ) {
+	if ( empty( $_POST['superslice_add_quote'] ) || is_admin() ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- only asks whether this is our form; the nonce is checked next
 		return;
 	}
 	if ( null === WC()->cart ) {
 		wc_load_cart();
 	}
+	$back = wp_get_referer() ? wp_get_referer() : home_url( '/' );
+	if ( ! isset( $_POST['_wpnonce'] ) || ! wp_verify_nonce( sanitize_key( wp_unslash( $_POST['_wpnonce'] ) ), 'superslice_add_quote' ) ) {
+		wc_add_notice( superslice_shopper_error( 'refresh' ), 'error' );
+		wp_safe_redirect( $back );
+		exit;
+	}
 	$id = sanitize_key( wp_unslash( $_POST['superslice_add_quote'] ) );
 	if ( ! superslice_priced_quote( $id ) ) {
 		wc_add_notice( superslice_shopper_error( 'expired' ), 'error' );
-		wp_safe_redirect( wp_get_referer() ? wp_get_referer() : home_url( '/' ) );
+		wp_safe_redirect( $back );
 		exit;
 	}
 	$qty  = isset( $_POST['quantity'] ) ? max( 1, min( 100, (int) $_POST['quantity'] ) ) : 1;
 	$note = isset( $_POST['note'] ) ? mb_substr( sanitize_textarea_field( wp_unslash( $_POST['note'] ) ), 0, 500 ) : '';
 	$pid  = isset( $_POST['superslice_product'] ) ? absint( $_POST['superslice_product'] ) : 0;
-	// phpcs:enable
 	// A product-page quote is sold as that product, so its name, image and tax class reach the order. The price still
 	// comes from the stored quote, so any product the shopper names here is only trusted if the copartner ticked it.
 	$pid = $pid && superslice_is_quote_product( $pid ) ? $pid : superslice_print_product_id();

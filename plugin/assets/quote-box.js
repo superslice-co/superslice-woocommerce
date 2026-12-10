@@ -158,6 +158,7 @@
 				el( 'p', { 'class': 'superslice-qb-facts' }, el( 'span', {}, fill( t.prints, q.time ) ), el( 'span', {}, fill( t.grams, q.grams ) ) ),
 				el( 'form', { method: 'post', action: '' },
 					el( 'input', { type: 'hidden', name: 'superslice_add_quote', value: q.id } ),
+					el( 'input', { type: 'hidden', name: '_wpnonce', value: q.nonce } ),
 					el( 'input', { type: 'hidden', name: 'superslice_product', value: String( config.product || '' ) } ),
 					field( t.note, note ),
 					el( 'div', { 'class': 'superslice-qb-actions' }, field( t.quantity, qty ), el( 'button', { type: 'submit', 'class': 'button alt wp-element-button' }, t.addToCart ) ) ) ) );

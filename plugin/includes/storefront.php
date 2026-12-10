@@ -4,27 +4,41 @@ defined( 'ABSPATH' ) || exit;
 
 /* ---------- Rendering: one function for the shortcode, the block and the product page ---------- */
 
-function superslice_render_quote_box( $heading = true, $product_id = 0 ) {
+/** Prints the quote box. The shortcode and the blocks take the same markup as a string from superslice_render_quote_box. */
+function superslice_print_quote_box( $heading = true, $product_id = 0 ) {
 	wp_enqueue_style( 'superslice-quote-box', SUPERSLICE_URL . 'assets/quote-box.css', array(), SUPERSLICE_VERSION );
 	wp_enqueue_script( 'superslice-quote-box', SUPERSLICE_URL . 'assets/quote-box.js', array(), SUPERSLICE_VERSION, true );
 	$offer = superslice_offer();
-	$head  = $heading ? '<h2 class="superslice-qb-heading">' . esc_html__( 'Get an instant 3D printing quote', 'superslice' ) . '</h2>' : '';
+	echo '<div class="superslice-qb"';
+	if ( $offer ) {
+		$config = array(
+			'rest'    => esc_url_raw( rest_url( 'superslice/v1/quote' ) ),
+			'offer'   => $offer,
+			'max_mb'  => floor( superslice_max_bytes() / MB_IN_BYTES ),
+			'types'   => SUPERSLICE_EXTENSIONS,
+			'product' => (int) $product_id,
+			't'       => superslice_box_strings(),
+		);
+		echo ' data-superslice-quote-box data-config="' . esc_attr( wp_json_encode( $config ) ) . '"';
+	}
+	echo '>';
+	if ( $heading ) {
+		echo '<h2 class="superslice-qb-heading">' . esc_html__( 'Get an instant 3D printing quote', 'superslice' ) . '</h2>';
+	}
 	if ( ! $offer ) {
 		$msg = current_user_can( SUPERSLICE_CAP )
 			? __( 'Only you can see this. Finish setup in Superslice and this box starts giving prices.', 'superslice' )
 			: __( "Instant quotes aren't available right now. Please contact us for a price.", 'superslice' );
-		return '<div class="superslice-qb">' . $head . '<p class="superslice-qb-notice">' . esc_html( $msg ) . '</p></div>';
+		echo '<p class="superslice-qb-notice">' . esc_html( $msg ) . '</p></div>';
+		return;
 	}
-	$config = array(
-		'rest'    => esc_url_raw( rest_url( 'superslice/v1/quote' ) ),
-		'offer'   => $offer,
-		'max_mb'  => floor( superslice_max_bytes() / MB_IN_BYTES ),
-		'types'   => SUPERSLICE_EXTENSIONS,
-		'product' => (int) $product_id,
-		't'       => superslice_box_strings(),
-	);
-	return '<div class="superslice-qb" data-superslice-quote-box data-config="' . esc_attr( wp_json_encode( $config ) ) . '">' . $head
-		. '<div data-qb-body><p class="superslice-qb-muted">' . esc_html__( 'Loading…', 'superslice' ) . '</p></div><noscript><p class="superslice-qb-notice">' . esc_html__( 'Turn on JavaScript to get a price.', 'superslice' ) . '</p></noscript></div>';
+	echo '<div data-qb-body><p class="superslice-qb-muted">' . esc_html__( 'Loading…', 'superslice' ) . '</p></div><noscript><p class="superslice-qb-notice">' . esc_html__( 'Turn on JavaScript to get a price.', 'superslice' ) . '</p></noscript></div>';
+}
+
+function superslice_render_quote_box( $heading = true, $product_id = 0 ) {
+	ob_start();
+	superslice_print_quote_box( $heading, $product_id );
+	return ob_get_clean();
 }
 
 // The box's words, translated here so the script needs no translation files of its own.
@@ -86,7 +100,9 @@ add_action( 'woocommerce_product_options_general_product_data', function () {
 } );
 
 add_action( 'woocommerce_process_product_meta', function ( $post_id ) {
-	// phpcs:ignore WordPress.Security.NonceVerification.Missing -- WooCommerce verifies its product nonce before this hook
+	if ( ! current_user_can( 'edit_product', $post_id ) || ! isset( $_POST['woocommerce_meta_nonce'] ) || ! wp_verify_nonce( sanitize_key( wp_unslash( $_POST['woocommerce_meta_nonce'] ) ), 'woocommerce_save_data' ) ) {
+		return;
+	}
 	update_post_meta( $post_id, '_superslice_quote', isset( $_POST['_superslice_quote'] ) ? 'yes' : 'no' );
 } );
 
@@ -104,7 +120,7 @@ add_action( 'wp', function () {
 	// Storefront's sticky bar would offer the product at its placeholder price without a quote.
 	remove_action( 'storefront_after_footer', 'storefront_sticky_single_add_to_cart', 999 );
 	add_action( 'woocommerce_single_product_summary', function () {
-		echo superslice_render_quote_box( false, get_the_ID() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts
+		superslice_print_quote_box( false, get_the_ID() );
 	}, 25 );
 } );
 
@@ -172,16 +188,6 @@ add_action( 'rest_api_init', function () {
 	) );
 } );
 
-// A stale or wrong nonce on a quote route makes WordPress answer 403 before the route runs; here it only means "anonymous".
-add_filter( 'rest_authentication_errors', function ( $result ) {
-	$route = isset( $GLOBALS['wp']->query_vars['rest_route'] ) ? $GLOBALS['wp']->query_vars['rest_route'] : '';
-	if ( is_wp_error( $result ) && 'rest_cookie_invalid_nonce' === $result->get_error_code() && 0 === strpos( $route, '/superslice/v1/quote' ) ) {
-		wp_set_current_user( 0 );
-		return true;
-	}
-	return $result;
-}, 101 );
-
 function superslice_quote_error( $code, $status = 400 ) {
 	return new WP_Error( 'superslice_' . $code, superslice_shopper_error( $code ), array( 'status' => $status ) );
 }
@@ -244,8 +250,8 @@ function superslice_rest_poll( WP_REST_Request $request ) {
 }
 
 /**
- * The shopper's view of a quote, with the nonce its Add to cart form posts back. The quote routes run logged out (see
- * rest_authentication_errors above), so the nonce is made for whoever the login cookie names.
+ * The shopper's view of a quote, with the nonce its Add to cart form posts back. The quote routes run logged out (no REST
+ * nonce is sent), so the nonce is made for whoever the login cookie names.
  */
 function superslice_cart_view( $token, array $quote ) {
 	$view = superslice_quote_view( $token, $quote );
@@ -409,7 +415,7 @@ add_action( 'woocommerce_checkout_create_order_line_item', function ( $order_ite
 /* ---------- The order: the shopper's file, for the shop ---------- */
 
 function superslice_file_url( $item_id ) {
-	return wp_nonce_url( add_query_arg( array( 'action' => 'superslice_file', 'item' => (int) $item_id ), admin_url( 'admin-post.php' ) ), 'superslice_file_' . (int) $item_id );
+	return wp_nonce_url( add_query_arg( array( 'action' => 'superslice_file', 'item' => (int) $item_id ), admin_url( 'admin-post.php' ) ), 'superslice_file' );
 }
 
 add_filter( 'woocommerce_hidden_order_itemmeta', function ( $keys ) {
@@ -424,8 +430,8 @@ add_action( 'woocommerce_after_order_itemmeta', function ( $item_id, $item ) {
 
 // Logged-out requests never reach this: admin-post.php refuses them, since there is no nopriv handler.
 add_action( 'admin_post_superslice_file', function () {
-	$item_id = isset( $_GET['item'] ) ? absint( $_GET['item'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- the nonce names the item, so it is read first and checked next
-	check_admin_referer( 'superslice_file_' . $item_id );
+	check_admin_referer( 'superslice_file' );
+	$item_id = isset( $_GET['item'] ) ? absint( $_GET['item'] ) : 0;
 	if ( ! current_user_can( SUPERSLICE_CAP ) && ! current_user_can( 'edit_shop_orders' ) ) {
 		wp_die( esc_html__( 'You are not allowed to download this file.', 'superslice' ), 403 );
 	}

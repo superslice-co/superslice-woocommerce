@@ -362,7 +362,7 @@ function superslice_step_done( array $setup ) {
 	echo '<table class="form-table" role="presentation"><tr><th scope="row">' . esc_html__( 'Printers', 'superslice' ) . '</th><td>' . esc_html( implode( ', ', $names ) ) . '</td></tr>';
 	echo '<tr><th scope="row">' . esc_html__( 'Materials', 'superslice' ) . '</th><td>' . esc_html( implode( ', ', superslice_material_labels( $setup ) ) ) . '</td></tr>';
 	if ( is_array( $pricing ) ) {
-		echo '<tr><th scope="row">' . esc_html__( 'Prices', 'superslice' ) . '</th><td>' . esc_html__( 'A 50 g print that takes 3 hours costs', 'superslice' ) . ' ' . superslice_money( superslice_sample_price( $pricing ) ) . '</td></tr>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- superslice_money escapes
+		echo '<tr><th scope="row">' . esc_html__( 'Prices', 'superslice' ) . '</th><td>' . esc_html__( 'A 50 g print that takes 3 hours costs', 'superslice' ) . ' ' . wp_kses_post( superslice_money( superslice_sample_price( $pricing ) ) ) . '</td></tr>';
 	}
 	echo '</table><h3>' . esc_html__( 'Put the quote box on your shop', 'superslice' ) . '</h3><p>' . esc_html__( 'This makes a page called "Get a 3D print quote". Add it to your menu, or place the box elsewhere later.', 'superslice' ) . '</p><div class="superslice-actions">';
 	superslice_form( 'create_page' );

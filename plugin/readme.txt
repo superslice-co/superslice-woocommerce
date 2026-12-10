@@ -4,7 +4,7 @@ Tags: 3d printing, quote, woocommerce, slicer, stl
 Requires at least: 6.4
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.4
+Stable tag: 1.0.5
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -24,11 +24,12 @@ You need a Superslice account. The free plan includes quotes every month, and yo
 
 == External services ==
 
-This plugin needs Superslice (https://superslice.co) to work. Superslice slices the shopper's 3D file and prices it with your settings.
+This plugin needs Superslice (https://superslice.co) to work. Superslice slices the shopper's 3D file and prices it with your settings. The plugin talks to the Superslice API at api.superslice.co.
 
 What is sent, and when:
 
-* When you connect your shop: your site address and site title.
+* When you click Connect: your browser goes to the Superslice console at app.superslice.co with your site address and site title, you sign in, and it comes back to your WordPress admin. The plugin then sends your site address and a one-time code to the API, and gets a key for your shop.
+* When you disconnect, uninstall the plugin, or connect to another Superslice organisation: a request telling Superslice to forget the old connection.
 * When a shopper or you ask for a quote: the uploaded 3D file, the print choices (material, colour, printer, nozzle size, build plate, quality, infill, supports and size) and your site address.
 * When you change your setup: your prices, and any slicer profiles you upload.
 * When you open the Superslice pages in WordPress: requests for your plan, usage, quotes and the printers and materials Superslice supports.
@@ -64,6 +65,10 @@ The file a shopper orders is kept in your uploads folder so you can download it 
 Yes for Cloudflare: the visitor's address is read from CF-Connecting-IP when the request comes from a Cloudflare address. For another proxy or CDN, return the visitor's address from the `superslice_visitor_ip` filter.
 
 == Changelog ==
+
+= 1.0.5 =
+* Tighter security checks on the admin pages, the product setting and order file downloads.
+* The readme names every Superslice address the plugin talks to, and when.
 
 = 1.0.4 =
 * Shoppers' 3D files are checked before the shop keeps them: only real STL and 3MF files without code get in, and they are saved under names a server can't run.

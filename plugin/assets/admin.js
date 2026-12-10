@@ -52,7 +52,7 @@
 	document.querySelectorAll( '[data-superslice-poll]' ).forEach( function ( box ) {
 		var started = Date.now();
 		( function poll() {
-			fetch( box.getAttribute( 'data-superslice-poll' ), { headers: { 'X-WP-Nonce': box.dataset.nonce } } )
+			fetch( box.getAttribute( 'data-superslice-poll' ) )
 				.then( function ( r ) { return r.json(); } )
 				.then( function ( q ) {
 					if ( q.status && q.status !== 'pricing' ) { window.location.reload(); } else if ( Date.now() - started < 600000 ) { setTimeout( poll, 3000 ); }

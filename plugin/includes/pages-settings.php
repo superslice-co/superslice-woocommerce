@@ -265,32 +265,40 @@ function superslice_page_quote_box() {
 	superslice_page_start( __( 'Quote box', 'superslice' ) );
 
 	superslice_card( __( 'Where shoppers see it', 'superslice' ) );
-	$row = function ( $title, $text, $badge, $action ) {
+	// $action prints the row's button.
+	$row = function ( $title, $text, $badge, callable $action ) {
 		echo '<div class="superslice-row superslice-row-place"><div><strong>' . esc_html( $title ) . '</strong><br><span class="superslice-muted">' . wp_kses_post( $text ) . '</span></div><span>';
 		superslice_badge( $badge[0], $badge[1] );
-		echo '</span><div class="superslice-actions">' . $action . '</div></div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- built from escaped parts below
+		echo '</span><div class="superslice-actions">';
+		$action();
+		echo '</div></div>';
+	};
+	$button = function ( $url, $label ) {
+		return function () use ( $url, $label ) {
+			echo '<a class="button" href="' . esc_url( $url ) . '">' . esc_html( $label ) . '</a>';
+		};
 	};
 	if ( $live ) {
-		$row( __( 'Quote page', 'superslice' ), $links( array( $setup['quote_page_id'] ) ) . ' &middot; ' . esc_html__( 'add it to your menu', 'superslice' ), array( 'success', __( 'Live', 'superslice' ) ), '<a class="button" href="' . esc_url( get_edit_post_link( $setup['quote_page_id'], 'raw' ) ) . '">' . esc_html__( 'Edit page', 'superslice' ) . '</a>' );
+		$row( __( 'Quote page', 'superslice' ), $links( array( $setup['quote_page_id'] ) ) . ' &middot; ' . esc_html__( 'add it to your menu', 'superslice' ), array( 'success', __( 'Live', 'superslice' ) ), $button( get_edit_post_link( $setup['quote_page_id'], 'raw' ), __( 'Edit page', 'superslice' ) ) );
 	} else {
-		ob_start();
-		superslice_form( 'create_page' );
-		echo '<button class="button button-primary">' . esc_html__( 'Create quote page', 'superslice' ) . '</button></form>';
-		$row( __( 'Quote page', 'superslice' ), esc_html__( 'A page of its own with the quote box.', 'superslice' ), array( 'warning', __( 'Not added', 'superslice' ) ), ob_get_clean() );
+		$row( __( 'Quote page', 'superslice' ), esc_html__( 'A page of its own with the quote box.', 'superslice' ), array( 'warning', __( 'Not added', 'superslice' ) ), function () {
+			superslice_form( 'create_page' );
+			echo '<button class="button button-primary">' . esc_html__( 'Create quote page', 'superslice' ) . '</button></form>';
+		} );
 	}
 	$row(
 		__( 'Product pages', 'superslice' ),
 		$products ? $links( $products ) : esc_html__( 'On a product, tick "Quote with Superslice" under General.', 'superslice' ),
 		/* translators: %d: number of products */
 		$products ? array( 'success', sprintf( _n( '%d product', '%d products', count( $products ), 'superslice' ), count( $products ) ) ) : array( 'info', __( 'None', 'superslice' ) ),
-		'<a class="button" href="' . esc_url( admin_url( 'edit.php?post_type=product' ) ) . '">' . esc_html__( 'Products', 'superslice' ) . '</a>'
+		$button( admin_url( 'edit.php?post_type=product' ), __( 'Products', 'superslice' ) )
 	);
 	$row(
 		__( 'Block', 'superslice' ),
 		$pages ? $links( $pages ) : esc_html__( 'Add "Superslice quote box" in the block editor.', 'superslice' ),
 		/* translators: %d: number of pages */
 		$pages ? array( 'success', sprintf( _n( '%d page', '%d pages', count( $pages ), 'superslice' ), count( $pages ) ) ) : array( 'info', __( 'None', 'superslice' ) ),
-		'<a class="button" href="' . esc_url( admin_url( 'post-new.php?post_type=page' ) ) . '">' . esc_html__( 'New page', 'superslice' ) . '</a>'
+		$button( admin_url( 'post-new.php?post_type=page' ), __( 'New page', 'superslice' ) )
 	);
 	superslice_card_end();
 
@@ -375,8 +383,8 @@ function superslice_test_quote( array $setup ) {
 	$quote = $token ? superslice_refresh_quote( $token ) : null;
 	if ( $quote && 'pricing' === $quote['status'] ) {
 		printf(
-			'<div class="superslice-result" data-superslice-poll="%s" data-nonce="%s"><p><span class="spinner is-active" style="float:none;margin:0 6px 0 0"></span>%s</p></div>',
-			esc_url( rest_url( 'superslice/v1/quote/' . $token ) ), esc_attr( wp_create_nonce( 'wp_rest' ) ), esc_html__( 'Working out the price…', 'superslice' )
+			'<div class="superslice-result" data-superslice-poll="%s"><p><span class="spinner is-active" style="float:none;margin:0 6px 0 0"></span>%s</p></div>',
+			esc_url( rest_url( 'superslice/v1/quote/' . $token ) ), esc_html__( 'Working out the price…', 'superslice' )
 		);
 	} elseif ( $quote && 'priced' === $quote['status'] ) {
 		$specs = wp_list_pluck( array_slice( superslice_quote_specs( $quote ), 0, 2 ), 1 );

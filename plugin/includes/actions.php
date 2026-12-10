@@ -30,8 +30,10 @@ function superslice_dispatch() {
 		superslice_flash( $result['flash'][0], $result['flash'][1] );
 	}
 	if ( ! empty( $result['external'] ) ) {
-		wp_redirect( $result['to'] ); // phpcs:ignore WordPress.Security.SafeRedirect.wp_redirect_wp_redirect -- the Superslice console, a fixed host
-		exit;
+		add_filter( 'allowed_redirect_hosts', function ( $hosts ) {
+			$hosts[] = wp_parse_url( SUPERSLICE_CONSOLE_URL, PHP_URL_HOST );
+			return $hosts;
+		} );
 	}
 	wp_safe_redirect( $result['to'] );
 	exit;

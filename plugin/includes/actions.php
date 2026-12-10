@@ -311,7 +311,7 @@ function superslice_do_test_quote() {
 	$bytes = 1 != $q['scale'] ? superslice_scale_stl( $file['bytes'], $q['scale'] ) : $file['bytes']; // phpcs:ignore Universal.Operators.StrictComparisons -- a float factor
 	$quote = superslice_start_quote( $setup, $q['material'], $file['name'], $bytes, '', $q['metadata'], $q['picks'] );
 	if ( is_wp_error( $quote ) ) {
-		return $back + array( 'flash' => array( 'error', 400 === superslice_error_status( $quote ) ? __( "Superslice couldn't price with this setup. Check your printers and materials, then try again.", 'superslice' ) : superslice_api_message( $quote ) ) );
+		return $back + array( 'flash' => array( 'error', 400 === superslice_error_status( $quote ) && 'slicer_off' !== superslice_error_code( $quote ) ? __( "Superslice couldn't price with this setup. Check your printers and materials, then try again.", 'superslice' ) : superslice_api_message( $quote ) ) );
 	}
 	set_transient( 'superslice_test_' . get_current_user_id(), $quote['token'], DAY_IN_SECONDS );
 	superslice_update_setup( array( 'test_quoted_at' => $setup['test_quoted_at'] ? $setup['test_quoted_at'] : time() ) );

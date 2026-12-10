@@ -128,6 +128,17 @@ function superslice_api_message( WP_Error $e ) {
 	if ( $status >= 500 ) {
 		return __( 'Superslice had a problem on its side. Try again in a few minutes.', 'superslice' );
 	}
+	if ( 'slicer_off' === superslice_error_code( $e ) ) {
+		// The API names the slicer as the request did, by id or by name: "bambu-studio is turned off for this organisation".
+		$name = __( 'This slicer', 'superslice' );
+		foreach ( superslice_slicers() as $id => $s ) {
+			if ( false !== strpos( $e->get_error_message(), $id ) || false !== strpos( $e->get_error_message(), $s['label'] ) ) {
+				$name = $s['label'];
+			}
+		}
+		/* translators: %s: slicer name, like Bambu Studio */
+		return sprintf( __( '%s is turned off for your Superslice organisation. Turn it on in the Superslice console under Slicers & presets, or pick another slicer in setup.', 'superslice' ), $name );
+	}
 	return __( "Superslice couldn't do that. Try again, or contact us if it keeps happening.", 'superslice' );
 }
 

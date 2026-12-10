@@ -709,6 +709,6 @@ function superslice_refusal( WP_Error $e ) {
 		return array( 'busy', 503 );
 	}
 	// Anything else is the shop's setup, not the shopper's file: tell the shop, and don't blame the file.
-	superslice_note_problem( $e->get_error_message() );
+	superslice_note_problem( 'slicer_off' === superslice_error_code( $e ) ? superslice_api_message( $e ) : $e->get_error_message() );
 	return array( 'unavailable', 503 );
 }

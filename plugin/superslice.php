@@ -3,7 +3,7 @@
  * Plugin Name:          Superslice
  * Plugin URI:           https://docs.superslice.co/woocommerce
  * Description:          Instant 3D print quotes on your WooCommerce store. Shoppers upload a 3D model and see a price and print time.
- * Version:              1.0.3
+ * Version:              1.0.4
  * Requires at least:    6.4
  * Requires PHP:         7.4
  * Requires Plugins:     woocommerce
@@ -21,7 +21,7 @@ defined( 'ABSPATH' ) || exit;
 
 define( 'SUPERSLICE_DIR', plugin_dir_path( __FILE__ ) );
 define( 'SUPERSLICE_URL', plugin_dir_url( __FILE__ ) );
-define( 'SUPERSLICE_VERSION', '1.0.3' );
+define( 'SUPERSLICE_VERSION', '1.0.4' );
 define( 'SUPERSLICE_DOCS_URL', 'https://docs.superslice.co/woocommerce' );
 // wp-config.php can point the plugin at another Superslice, as the development shop does.
 if ( ! defined( 'SUPERSLICE_API_URL' ) ) {

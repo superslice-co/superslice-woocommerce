@@ -4,7 +4,7 @@ Tags: 3d printing, quote, woocommerce, slicer, stl
 Requires at least: 6.4
 Tested up to: 7.2
 Requires PHP: 7.4
-Stable tag: 1.0.3
+Stable tag: 1.0.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -65,10 +65,14 @@ Yes for Cloudflare: the visitor's address is read from CF-Connecting-IP when the
 
 == Changelog ==
 
+= 1.0.4 =
+* Shoppers' 3D files are checked before the shop keeps them: only real STL and 3MF files without code get in, and they are saved under names a server can't run.
+* Adding a quote to the cart is protected against requests from other sites.
+* The printer step no longer loses printers far down a long list.
+
 = 1.0.3 =
 * OrcaSlicer: pick it in setup and upload its profile bundles.
 * Profile uploads over 1 MB are stopped with a clear message, as Superslice takes nothing bigger.
-* The printer step no longer loses printers far down a long list.
 
 = 1.0.2 =
 * The plugin's web address points to its setup guide.

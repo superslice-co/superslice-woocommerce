@@ -586,6 +586,10 @@ add_action( 'superslice_daily', function () {
 // A 3MF unzips to at most this much; past it the file is treated as a zip bomb.
 const SUPERSLICE_3MF_UNZIPPED = 2 * GB_IN_BYTES;
 
+// The part types a 3MF may hold: the 3MF spec's model, rels and xml, the settings slicers add (Bambu Studio, OrcaSlicer,
+// PrusaSlicer, Cura) and thumbnail pictures. Everything but the pictures is text.
+const SUPERSLICE_3MF_PARTS = 'model|rels|xml|config|cfg|json|gcode|md5|txt|png|jpe?g';
+
 /**
  * Whether text holds PHP, or a phar's end marker. Binary data is only searched for the long markers: the three bytes of
  * "<?=" turn up by chance in a large binary file.
@@ -618,9 +622,8 @@ function superslice_stl_ok( $bytes ) {
 }
 
 /**
- * A 3MF is a zip with a .model part. Every part is read through: none may be named like a script or hold PHP. Only the
- * 3MF's own text parts are searched as text; pictures, meshes and attachments like PDFs are binary. The raw zip, with its
- * names and comments, is searched by superslice_model_ok.
+ * A 3MF is a zip with a .model part. Every part must be one of SUPERSLICE_3MF_PARTS and is read through for PHP; pictures
+ * are searched as binary. The raw zip, with its names and comments, is searched by superslice_model_ok.
  */
 function superslice_3mf_ok( $path ) {
 	// ponytail: hosts without the zip extension can't take 3MF files; read the zip with PclZip if shops on such hosts ask.
@@ -637,7 +640,8 @@ function superslice_3mf_ok( $path ) {
 	for ( $i = 0; $ok && $i < $zip->numFiles; $i++ ) {
 		$name = (string) $zip->getNameIndex( $i );
 		// A second part under the same name would hide behind the first, since parts are opened by name.
-		if ( $zip->locateName( $name ) !== $i || superslice_has_php( $name ) || preg_match( '/\.(php\d*|phtml|phar|pht|phps|cgi|pl|py|sh|asp|aspx|jsp|exe)$|(^|\/)\.(htaccess|user\.ini)$/i', $name ) ) {
+		// Only the kinds of part slicers write are let in, so no script of any language (JavaScript, PHP, HTML, SVG) rides along.
+		if ( $zip->locateName( $name ) !== $i || superslice_has_php( $name ) || ! preg_match( '/(\/|\.(' . SUPERSLICE_3MF_PARTS . '))$/i', $name ) ) {
 			$ok = false;
 			break;
 		}
@@ -646,7 +650,7 @@ function superslice_3mf_ok( $path ) {
 			continue;
 		}
 		$has_model = $has_model || (bool) preg_match( '/\.model$/i', $name );
-		$binary    = ! preg_match( '/\.(model|rels|xml|config|json|gcode|txt|md5)$/i', $name );
+		$binary    = (bool) preg_match( '/\.(png|jpe?g)$/i', $name );
 		$stream    = $zip->getStream( $name );
 		if ( ! $stream ) {
 			$ok = false;

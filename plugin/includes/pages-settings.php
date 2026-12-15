@@ -73,7 +73,7 @@ function superslice_page_printers() {
 			);
 		}
 		printf(
-			'<p class="superslice-actions"><label>%s <input type="text" class="regular-text" style="width:12em" name="info[%d][new_name]" maxlength="40" placeholder="%s"></label><label>%s <input type="color" name="info[%d][new_hex]" value="#ff7a00"></label></p>',
+			'<p class="superslice-actions"><label>%s <input type="text" class="superslice-colour-name" name="info[%d][new_name]" maxlength="40" placeholder="%s"></label><label>%s <input type="color" name="info[%d][new_hex]" value="#ff7a00"></label></p>',
 			esc_html__( 'Other colour', 'superslice' ), (int) $i, esc_attr__( 'Name, such as Galaxy Black', 'superslice' ), esc_html__( 'Colour', 'superslice' ), (int) $i
 		);
 		echo '</td></tr></table></details>';
@@ -383,7 +383,7 @@ function superslice_test_quote( array $setup ) {
 	$quote = $token ? superslice_refresh_quote( $token ) : null;
 	if ( $quote && 'pricing' === $quote['status'] ) {
 		printf(
-			'<div class="superslice-result" data-superslice-poll="%s"><p><span class="spinner is-active" style="float:none;margin:0 6px 0 0"></span>%s</p></div>',
+			'<div class="superslice-result" data-superslice-poll="%s"><p><span class="spinner is-active"></span>%s</p></div>',
 			esc_url( rest_url( 'superslice/v1/quote/' . $token ) ), esc_html__( 'Working out the price…', 'superslice' )
 		);
 	} elseif ( $quote && 'priced' === $quote['status'] ) {

@@ -255,31 +255,61 @@ function superslice_scale_factor( $percent, $unit ) {
 	return $p / 100 * SUPERSLICE_UNITS[ $unit ];
 }
 
-/** ASCII when the start reads as STL text: many binary files also begin with "solid", so it must also hold "facet" and no NUL bytes. */
-function superslice_stl_is_ascii( $bytes ) {
-	$head = substr( $bytes, 0, 1024 );
-	return preg_match( '/^\s*solid/', $head ) && false !== strpos( $head, 'facet' ) && false === strpos( $head, "\0" );
-}
-
-/** Scales an STL. A uniform scale leaves the normals as they are. */
-function superslice_scale_stl( $bytes, $factor ) {
-	if ( ! superslice_stl_is_ascii( $bytes ) ) {
-		if ( strlen( $bytes ) < 84 ) {
-			return $bytes;
+/**
+ * Reads an STL and writes it back as binary STL scaled by $factor: a fixed header, the triangles and nothing else, so
+ * no text from the shopper's file (a solid name, a header, trailing bytes) is kept. False when it isn't an STL with
+ * triangles. A uniform scale leaves the normals as they are.
+ */
+function superslice_clean_stl( $bytes, $factor = 1 ) {
+	$out  = str_pad( 'Superslice', 84, ' ' );
+	$emit = function ( array $v ) use ( &$out, $factor ) {
+		for ( $i = 3; $i < 12; $i++ ) {
+			$v[ $i ] *= $factor;
 		}
-		// The header's triangle count can be wrong or the file can carry trailing bytes; scale what's really there.
-		$count = min( unpack( 'V', substr( $bytes, 80, 4 ) )[1], intdiv( strlen( $bytes ) - 84, 50 ) );
-		$out   = substr( $bytes, 0, 84 );
+		$out .= pack( 'g12', ...$v ) . "\0\0";
+	};
+	$count = strlen( $bytes ) >= 84 ? unpack( 'V', substr( $bytes, 80, 4 ) )[1] : 0;
+	// Text at offset 80 reads as a count over 150 million, far past any upload, so ASCII never passes for binary. Fewer
+	// than 50 bytes after the last triangle are dropped: some exporters leave a few.
+	if ( $count > 0 && intdiv( strlen( $bytes ) - 84, 50 ) === $count ) {
 		for ( $t = 0; $t < $count; $t++ ) {
-			$at  = 84 + $t * 50;
-			$v   = unpack( 'g9', substr( $bytes, $at + 12, 36 ) );
-			$out .= substr( $bytes, $at, 12 ) . pack( 'g9', $v[1] * $factor, $v[2] * $factor, $v[3] * $factor, $v[4] * $factor, $v[5] * $factor, $v[6] * $factor, $v[7] * $factor, $v[8] * $factor, $v[9] * $factor ) . substr( $bytes, $at + 48, 2 );
+			$emit( array_values( unpack( 'g12', substr( $bytes, 84 + $t * 50, 48 ) ) ) );
 		}
-		return $out . substr( $bytes, 84 + $count * 50 );
+	} else {
+		$n     = '\s+([-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?)';
+		$lines = array( "/^facet\s+normal$n$n$n\z/i", '/^outer\s+loop\z/i', "/^vertex$n$n$n\z/i", "/^vertex$n$n$n\z/i", "/^vertex$n$n$n\z/i", '/^endloop\z/i', '/^endfacet\z/i' );
+		$step  = 0;
+		$tri   = array();
+		$line  = strtok( $bytes, "\r\n" );
+		if ( false === $line || ! preg_match( '/^\s*solid\b/i', $line ) ) {
+			return false;
+		}
+		for ( $line = strtok( "\r\n" ); false !== $line; $line = strtok( "\r\n" ) ) {
+			$line = trim( $line );
+			if ( '' === $line || ( 0 === $step && preg_match( '/^(end)?solid\b/i', $line ) ) ) {
+				continue;
+			}
+			if ( ! preg_match( $lines[ $step ], $line, $m ) ) {
+				return false;
+			}
+			array_push( $tri, ...array_map( 'floatval', array_slice( $m, 1 ) ) );
+			$step = ( $step + 1 ) % 7;
+			if ( 0 === $step ) {
+				$emit( $tri );
+				$tri = array();
+			}
+		}
+		$count = 0 === $step ? ( strlen( $out ) - 84 ) / 50 : 0;
 	}
-	return preg_replace_callback( '/(vertex\s+)(\S+)\s+(\S+)\s+(\S+)/', function ( $m ) use ( $factor ) {
-		return $m[1] . ( (float) $m[2] * $factor ) . ' ' . ( (float) $m[3] * $factor ) . ' ' . ( (float) $m[4] * $factor );
-	}, $bytes );
+	if ( ! $count ) {
+		return false;
+	}
+	// Written in place: a copy of a file this size could pass the memory limit.
+	foreach ( str_split( pack( 'V', $count ) ) as $i => $c ) {
+		$out[ 80 + $i ] = $c;
+	}
+	// Float bytes can still be chosen to spell code or a zip's end record, which no real mesh does.
+	return superslice_has_code( $out, true ) || false !== strpos( $out, "PK\x05\x06" ) ? false : $out;
 }
 
 /** An ASCII STL of a closed box, so a shop can test without a 3D file of its own. */
@@ -301,9 +331,9 @@ function superslice_box_stl( $x = 40, $y = 30, $z = 20 ) {
 
 /**
  * Starts slicing $bytes with one of the shop's materials and stores a pending quote. Returns the stored quote with its
- * token, or a WP_Error from the API. $path is where the shop's copy of the file is kept for the order.
+ * token, or a WP_Error from the API. $kept names the shop's copy of the file, kept for the order (see superslice_keep_file).
  */
-function superslice_start_quote( array $setup, array $material, $filename, $bytes, $path, array $metadata, array $picks ) {
+function superslice_start_quote( array $setup, array $material, $filename, $bytes, $kept, array $metadata, array $picks ) {
 	$own = superslice_own_presets();
 	if ( is_wp_error( $own ) ) {
 		return $own;
@@ -363,7 +393,7 @@ function superslice_start_quote( array $setup, array $material, $filename, $byte
 		'source'   => $metadata['source'],
 		'status'   => 'pricing',
 		'file'     => $filename,
-		'path'     => $path,
+		'path'     => $kept,
 		'metadata' => $metadata,
 	);
 	return array_merge( superslice_absorb( $token, $quote, $slice ), array( 'token' => $token ) );
@@ -417,6 +447,10 @@ function superslice_absorb( $token, array $quote, array $slice ) {
 		if ( 'unavailable' === $quote['error'] ) {
 			superslice_note_problem( $quote['reason'] );
 		}
+	}
+	// A file that can't be ordered isn't kept.
+	if ( 'failed' === $quote['status'] && superslice_kept_path( $quote['path'] ) ) {
+		wp_delete_file( superslice_kept_path( $quote['path'] ) );
 	}
 	set_transient( 'superslice_quote_' . $token, $quote, SUPERSLICE_QUOTE_TTL );
 	return $quote;
@@ -506,7 +540,7 @@ function superslice_allow( array $limits ) {
 	$taken = array();
 	$ok    = true;
 	foreach ( $limits as $bucket => $max ) {
-		// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- an atomic counter has no WordPress API
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery -- an atomic counter has no WordPress API
 		$wpdb->query( $wpdb->prepare( "INSERT INTO {$wpdb->prefix}superslice_limits (bucket, hour, n) VALUES (%s, %d, LAST_INSERT_ID(1)) ON DUPLICATE KEY UPDATE n = LAST_INSERT_ID(n + 1)", $bucket, $hour ) );
 		$n = (int) $wpdb->get_var( 'SELECT LAST_INSERT_ID()' );
 		// phpcs:enable
@@ -518,7 +552,7 @@ function superslice_allow( array $limits ) {
 	}
 	if ( ! $ok ) {
 		foreach ( $taken as $bucket ) {
-			$wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->prefix}superslice_limits SET n = n - 1 WHERE bucket = %s AND hour = %d", $bucket, $hour ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+			$wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->prefix}superslice_limits SET n = n - 1 WHERE bucket = %s AND hour = %d", $bucket, $hour ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- gives back the count taken above
 		}
 	}
 	return $ok;
@@ -578,7 +612,7 @@ function superslice_allow_quote( $per_shop ) {
 /** Drops counts of hours gone by. */
 add_action( 'superslice_daily', function () {
 	global $wpdb;
-	$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->prefix}superslice_limits WHERE hour < %d", (int) floor( time() / HOUR_IN_SECONDS ) - 1 ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	$wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->prefix}superslice_limits WHERE hour < %d", (int) floor( time() / HOUR_IN_SECONDS ) - 1 ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- clears our own counter table
 } );
 
 /* ---------- Checking an upload ---------- */
@@ -587,61 +621,54 @@ add_action( 'superslice_daily', function () {
 const SUPERSLICE_3MF_UNZIPPED = 2 * GB_IN_BYTES;
 
 // The part types a 3MF may hold: the 3MF spec's model, rels and xml, the settings slicers add (Bambu Studio, OrcaSlicer,
-// PrusaSlicer, Cura) and thumbnail pictures. Everything but the pictures is text.
-const SUPERSLICE_3MF_PARTS = 'model|rels|xml|config|cfg|json|gcode|md5|txt|png|jpe?g';
+// PrusaSlicer, Cura) and thumbnail pictures. Sliced print jobs (gcode, md5) are turned away.
+const SUPERSLICE_3MF_PARTS = 'model|rels|xml|config|cfg|json|txt|png|jpe?g';
 
-/**
- * Whether text holds PHP, or a phar's end marker. Binary data is only searched for the long markers: the three bytes of
- * "<?=" turn up by chance in a large binary file.
- */
-function superslice_has_php( $text, $binary = false ) {
-	return false !== stripos( $text, '<?php' ) || false !== stripos( $text, '__halt_compiler' ) || ( ! $binary && false !== strpos( $text, '<?=' ) );
+// How the parts that have a fixed format must start.
+const SUPERSLICE_3MF_HEADS = array(
+	'png'   => '/^\x89PNG\r\n\x1a\n/',
+	'jpg'   => '/^\xFF\xD8\xFF/',
+	'jpeg'  => '/^\xFF\xD8\xFF/',
+	'model' => '/^(\xEF\xBB\xBF)?\s*</',
+	'rels'  => '/^(\xEF\xBB\xBF)?\s*</',
+	'xml'   => '/^(\xEF\xBB\xBF)?\s*</',
+);
+
+// Code a server or a browser could run. A tag needs the character that ends its name to open an element, and asking
+// for it keeps "<svg" from turning up by chance in big binary files. The short PHP tags are only looked for in text.
+// <object is left out: every 3MF model is made of <object> elements.
+const SUPERSLICE_CODE      = '<\?php|__halt_compiler|<(?:script|html|svg|iframe|embed)[\s\/>]|javascript:';
+const SUPERSLICE_CODE_TEXT = SUPERSLICE_CODE . '|<\?(?:=|\s)';
+
+/** Whether bytes hold code of any kind. A failed search counts as found. */
+function superslice_has_code( $bytes, $binary = false ) {
+	return 0 !== preg_match( '/' . ( $binary ? SUPERSLICE_CODE : SUPERSLICE_CODE_TEXT ) . '/i', $bytes );
 }
 
 /**
- * Whether an upload is the 3D file its extension says and carries no PHP, since the shop keeps it on the server.
- * $path is the uploaded file, $bytes its contents.
+ * A 3MF is a zip with a .model part, and nothing before or after the zip. Every part must be one of
+ * SUPERSLICE_3MF_PARTS under a plain name, start as its kind does, and hold no code; JSON must parse. The raw zip is
+ * searched too, for what hides in the zip's own headers. $path is the uploaded file, $bytes its contents.
  */
-function superslice_model_ok( $ext, $path, $bytes ) {
-	return 'stl' === $ext ? superslice_stl_ok( $bytes ) : ! superslice_has_php( $bytes, true ) && superslice_3mf_ok( $path );
-}
-
-/**
- * ASCII STL is all text. Binary STL is an 80-byte header, 50-byte triangles and maybe a few bytes over: only those
- * triangles are binary. A zip, gzip or bzip2 archive renamed .stl is turned away, since PHP can run code from inside one.
- */
-function superslice_stl_ok( $bytes ) {
-	if ( superslice_stl_is_ascii( $bytes ) ) {
-		return ! superslice_has_php( $bytes );
-	}
-	$triangles = intdiv( strlen( $bytes ) - 84, 50 );
-	if ( $triangles < 1 || preg_match( '/^(PK\x03\x04|\x1f\x8b|BZh)/', $bytes ) || false !== strpos( substr( $bytes, -65557 ), "PK\x05\x06" ) ) {
-		return false;
-	}
-	return ! superslice_has_php( substr( $bytes, 0, 84 ) ) && ! superslice_has_php( substr( $bytes, 84 + $triangles * 50 ) ) && ! superslice_has_php( $bytes, true );
-}
-
-/**
- * A 3MF is a zip with a .model part. Every part must be one of SUPERSLICE_3MF_PARTS and is read through for PHP; pictures
- * are searched as binary. The raw zip, with its names and comments, is searched by superslice_model_ok.
- */
-function superslice_3mf_ok( $path ) {
+function superslice_3mf_ok( $path, $bytes ) {
 	// ponytail: hosts without the zip extension can't take 3MF files; read the zip with PclZip if shops on such hosts ask.
-	if ( ! class_exists( 'ZipArchive' ) ) {
+	if ( 0 !== strpos( $bytes, "PK\x03\x04" ) || "PK\x05\x06" !== substr( $bytes, -22, 4 ) || superslice_has_code( $bytes, true ) || ! class_exists( 'ZipArchive' ) ) {
 		return false;
 	}
 	$zip = new ZipArchive();
 	if ( true !== $zip->open( $path ) ) {
 		return false;
 	}
-	$ok        = $zip->numFiles > 0 && $zip->numFiles <= 10000 && ! superslice_has_php( (string) $zip->getArchiveComment() );
+	$ok        = $zip->numFiles > 0 && $zip->numFiles <= 10000;
 	$read      = 0;
 	$has_model = false;
 	for ( $i = 0; $ok && $i < $zip->numFiles; $i++ ) {
 		$name = (string) $zip->getNameIndex( $i );
-		// A second part under the same name would hide behind the first, since parts are opened by name.
-		// Only the kinds of part slicers write are let in, so no script of any language (JavaScript, PHP, HTML, SVG) rides along.
-		if ( $zip->locateName( $name ) !== $i || superslice_has_php( $name ) || ! preg_match( '/(\/|\.(' . SUPERSLICE_3MF_PARTS . '))$/i', $name ) ) {
+		$kind = strtolower( pathinfo( $name, PATHINFO_EXTENSION ) );
+		// A second part under the same name would hide behind the first, since parts are opened by name. The path is
+		// checked as stored: names not marked UTF-8 come back decoded, with control bytes turned into symbols.
+		if ( $zip->locateName( $name ) !== $i || '' !== (string) $zip->getCommentIndex( $i ) || superslice_has_code( $name )
+			|| preg_match( '#(^|/)\.\.(/|\z)|^/|[\\\\:\x00-\x1f\x7f]#', (string) $zip->getNameIndex( $i, ZipArchive::FL_ENC_RAW ) ) || ! preg_match( '/(\/|\.(' . SUPERSLICE_3MF_PARTS . '))\z/i', $name ) ) {
 			$ok = false;
 			break;
 		}
@@ -649,54 +676,80 @@ function superslice_3mf_ok( $path ) {
 			$ok = 0 === (int) $zip->statIndex( $i )['size'];
 			continue;
 		}
-		$has_model = $has_model || (bool) preg_match( '/\.model$/i', $name );
-		$binary    = (bool) preg_match( '/\.(png|jpe?g)$/i', $name );
+		$has_model = $has_model || 'model' === $kind;
 		$stream    = $zip->getStream( $name );
 		if ( ! $stream ) {
 			$ok = false;
 			break;
 		}
+		$head  = null;
+		$json  = '';
 		$carry = '';
 		while ( $ok && ! feof( $stream ) ) {
-			$chunk = fread( $stream, MB_IN_BYTES ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+			$chunk = fread( $stream, MB_IN_BYTES ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- streams a zip entry, which WP_Filesystem can't
 			if ( false === $chunk ) {
 				$ok = false;
 				break;
 			}
+			$head  = null === $head ? $chunk : $head;
+			$json .= 'json' === $kind ? $chunk : '';
 			$read += strlen( $chunk );
 			// The last bytes of the chunk before ride along, so a tag split across two reads is still found.
-			$ok    = $read <= SUPERSLICE_3MF_UNZIPPED && ! superslice_has_php( $carry . $chunk, $binary );
-			$carry = substr( $chunk, -14 );
+			$ok    = $read <= SUPERSLICE_3MF_UNZIPPED && strlen( $json ) <= 16 * MB_IN_BYTES && ! superslice_has_code( $carry . $chunk, in_array( $kind, array( 'png', 'jpg', 'jpeg' ), true ) );
+			$carry = substr( $chunk, -15 );
 		}
-		fclose( $stream ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+		fclose( $stream ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- closes the zip entry's stream
+		if ( $ok && isset( SUPERSLICE_3MF_HEADS[ $kind ] ) ) {
+			$ok = (bool) preg_match( SUPERSLICE_3MF_HEADS[ $kind ], (string) $head );
+		}
+		if ( $ok && 'json' === $kind ) {
+			json_decode( $json );
+			$ok = JSON_ERROR_NONE === json_last_error();
+		}
 	}
 	$zip->close();
 	return $ok && $has_model;
 }
 
+/** Where shoppers' files are kept, with what keeps web servers from listing or serving them; false when it can't be made. */
 function superslice_upload_dir() {
-	$dir = trailingslashit( wp_upload_dir()['basedir'] ) . 'superslice';
-	if ( ! is_dir( $dir ) ) {
-		wp_mkdir_p( $dir );
-		file_put_contents( $dir . '/index.php', "<?php\n// Silence.\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions
-		file_put_contents( $dir . '/.htaccess', "Require all denied\nDeny from all\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+	$dir = superslice_files_dir();
+	if ( ! $dir || ! wp_mkdir_p( $dir ) ) {
+		return false;
+	}
+	$guards = array(
+		'index.html' => '',
+		'.htaccess'  => "<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\nDeny from all\n</IfModule>\n",
+	);
+	foreach ( $guards as $file => $text ) {
+		if ( ! file_exists( $dir . '/' . $file ) ) {
+			file_put_contents( $dir . '/' . $file, $text ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- WP_Filesystem may need credentials, which a shopper's request can't give
+		}
 	}
 	return $dir;
 }
 
 /**
- * Keeps a file for the shop to print and returns the path. The shopper's name loses its inner dots, so x.php.stl can't
- * leave a second extension a server would run; the random prefix keeps names from colliding or being guessed.
+ * Keeps a file for the shop to print and returns its name in the upload folder, or false. The shopper's name loses its
+ * inner dots, so x.php.stl can't leave a second extension a server would run; the random prefix keeps names from
+ * colliding or being guessed.
  */
 function superslice_keep_file( $name, $bytes ) {
-	$base = str_replace( '.', '-', pathinfo( $name, PATHINFO_FILENAME ) );
-	$path = superslice_upload_dir() . '/' . strtolower( wp_generate_password( 20, false ) ) . '-' . $base . '.' . strtolower( pathinfo( $name, PATHINFO_EXTENSION ) );
-	return false === file_put_contents( $path, $bytes ) ? false : $path; // phpcs:ignore WordPress.WP.AlternativeFunctions
+	$dir  = superslice_upload_dir();
+	$kept = strtolower( wp_generate_password( 20, false ) ) . '-' . str_replace( '.', '-', pathinfo( $name, PATHINFO_FILENAME ) ) . '.' . strtolower( pathinfo( $name, PATHINFO_EXTENSION ) );
+	return $dir && false !== file_put_contents( $dir . '/' . $kept, $bytes ) ? $kept : false; // phpcs:ignore WordPress.WP.AlternativeFunctions -- WP_Filesystem may need credentials, which a shopper's request can't give
+}
+
+/** A kept file's path, from the name a quote or order stores (before 1.0.8, the full path); false for any other name. */
+function superslice_kept_path( $kept ) {
+	$name = basename( (string) $kept );
+	$dir  = superslice_files_dir();
+	return $dir && preg_match( '/^[a-z0-9]{20}-[^\/\\\\]+\.(stl|3mf)\z/', $name ) ? $dir . '/' . $name : false;
 }
 
 /** A kept file's name as the shopper uploaded it. */
-function superslice_kept_name( $path ) {
-	return preg_replace( '/^[a-z0-9]{20}-/', '', basename( (string) $path ) );
+function superslice_kept_name( $kept ) {
+	return preg_replace( '/^[a-z0-9]{20}-/', '', basename( (string) $kept ) );
 }
 
 /** How a refusal from the API reads to a shopper; the shop's own setup problems are noted for Home. */

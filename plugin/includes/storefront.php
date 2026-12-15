@@ -13,6 +13,7 @@ function superslice_print_quote_box( $heading = true, $product_id = 0 ) {
 	if ( $offer ) {
 		$config = array(
 			'rest'    => esc_url_raw( rest_url( 'superslice/v1/quote' ) ),
+			'ajax'    => esc_url_raw( admin_url( 'admin-ajax.php' ) ),
 			'offer'   => $offer,
 			'max_mb'  => floor( superslice_max_bytes() / MB_IN_BYTES ),
 			'types'   => SUPERSLICE_EXTENSIONS,
@@ -164,7 +165,7 @@ function superslice_quote_products() {
 // Other published pages and posts with the block or the shortcode on them.
 function superslice_block_pages( array $setup ) {
 	global $wpdb;
-	$ids = $wpdb->get_col( "SELECT ID FROM {$wpdb->posts} WHERE post_status = 'publish' AND post_type IN ('page','post') AND (post_content LIKE '%wp:superslice/quote-box%' OR post_content LIKE '%[superslice_quote_box%') LIMIT 20" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery
+	$ids = $wpdb->get_col( $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_status = 'publish' AND post_type IN ('page','post') AND (post_content LIKE %s OR post_content LIKE %s) LIMIT 20", '%' . $wpdb->esc_like( 'wp:superslice/quote-box' ) . '%', '%' . $wpdb->esc_like( '[superslice_quote_box' ) . '%' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- a content search WP_Query can't do, on one admin page
 	return array_values( array_diff( array_map( 'intval', $ids ), array( (int) $setup['quote_page_id'] ) ) );
 }
 
@@ -219,25 +220,27 @@ function superslice_rest_quote( WP_REST_Request $request ) {
 	if ( null === $q['scale'] ) {
 		return superslice_quote_error( 'size_range' );
 	}
-	$bytes = file_get_contents( $file['tmp_name'] ); // phpcs:ignore WordPress.WP.AlternativeFunctions
-	// The file at the size it was priced, so the shop prints what the shopper paid for. Checked as kept.
-	if ( 1 != $q['scale'] ) { // phpcs:ignore Universal.Operators.StrictComparisons -- a float factor
-		$bytes = superslice_scale_stl( $bytes, $q['scale'] );
+	$bytes = file_get_contents( $file['tmp_name'] ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- reads the shopper's upload from PHP's temp folder
+	// The shop keeps a file it can print, at the size it was priced: an STL rewritten from its triangles, a 3MF as checked.
+	if ( 'stl' === strtolower( pathinfo( $name, PATHINFO_EXTENSION ) ) ) {
+		$bytes = superslice_clean_stl( $bytes, $q['scale'] );
+	} elseif ( ! superslice_3mf_ok( $file['tmp_name'], $bytes ) ) {
+		$bytes = false;
 	}
-	if ( ! superslice_model_ok( strtolower( pathinfo( $name, PATHINFO_EXTENSION ) ), $file['tmp_name'], $bytes ) ) {
+	if ( false === $bytes ) {
 		return superslice_quote_error( 'wrong_type' );
 	}
-	$path = superslice_keep_file( $name, $bytes );
-	if ( ! $path ) {
+	$kept = superslice_keep_file( $name, $bytes );
+	if ( ! $kept ) {
 		return superslice_quote_error( 'busy', 503 );
 	}
-	$token = superslice_start_quote( $setup, $q['material'], $name, $bytes, $path, $q['metadata'], $q['picks'] );
+	$token = superslice_start_quote( $setup, $q['material'], $name, $bytes, $kept, $q['metadata'], $q['picks'] );
 	if ( is_wp_error( $token ) ) {
-		wp_delete_file( $path );
+		wp_delete_file( superslice_kept_path( $kept ) );
 		list( $code, $status ) = superslice_refusal( $token );
 		return superslice_quote_error( $code, $status );
 	}
-	return superslice_cart_view( $token['token'], $token );
+	return superslice_quote_view( $token['token'], $token );
 }
 
 function superslice_rest_poll( WP_REST_Request $request ) {
@@ -246,23 +249,16 @@ function superslice_rest_poll( WP_REST_Request $request ) {
 	if ( ! $quote ) {
 		return superslice_quote_error( 'not_found', 404 );
 	}
-	return superslice_cart_view( $token, $quote );
+	return superslice_quote_view( $token, $quote );
 }
 
-/**
- * The shopper's view of a quote, with the nonce its Add to cart form posts back. The quote routes run logged out (no REST
- * nonce is sent), so the nonce is made for whoever the login cookie names.
- */
-function superslice_cart_view( $token, array $quote ) {
-	$view = superslice_quote_view( $token, $quote );
-	if ( 'priced' === $quote['status'] ) {
-		$was = get_current_user_id();
-		wp_set_current_user( (int) wp_validate_auth_cookie( '', 'logged_in' ) );
-		$view['nonce'] = wp_create_nonce( 'superslice_add_quote' );
-		wp_set_current_user( $was );
-	}
-	return $view;
+// The nonce the Add to cart form posts back, asked for once a quote is priced: a page with the box may be cached, so it
+// can't be printed into it. Made for the visitor as WordPress sees them, logged in or not.
+function superslice_cart_nonce() {
+	wp_send_json_success( wp_create_nonce( 'superslice_add_quote' ) );
 }
+add_action( 'wp_ajax_superslice_cart_nonce', 'superslice_cart_nonce' );
+add_action( 'wp_ajax_nopriv_superslice_cart_nonce', 'superslice_cart_nonce' );
 
 /* ---------- The cart: the quoted price, from the stored quote only ---------- */
 
@@ -409,7 +405,7 @@ add_action( 'woocommerce_checkout_create_order_line_item', function ( $order_ite
 	$quote = superslice_get_quote( $values['superslice']['id'] );
 	$order_item->add_meta_data( '_superslice_quote_id', $values['superslice']['id'] );
 	$order_item->add_meta_data( '_superslice_slice_id', $quote ? $quote['slice_id'] : '' );
-	$order_item->add_meta_data( '_superslice_file', $quote ? $quote['path'] : '' );
+	$order_item->add_meta_data( '_superslice_file', $quote ? basename( (string) $quote['path'] ) : '' );
 }, 10, 3 );
 
 /* ---------- The order: the shopper's file, for the shop ---------- */
@@ -424,7 +420,8 @@ add_filter( 'woocommerce_hidden_order_itemmeta', function ( $keys ) {
 
 add_action( 'woocommerce_after_order_itemmeta', function ( $item_id, $item ) {
 	if ( is_a( $item, 'WC_Order_Item_Product' ) && $item->get_meta( '_superslice_file' ) ) {
-		printf( '<p><a class="button button-small" href="%s"><span class="dashicons dashicons-download" style="vertical-align:text-bottom"></span> %s</a></p>', esc_url( superslice_file_url( $item_id ) ), esc_html__( 'Download 3D file', 'superslice' ) );
+		wp_enqueue_style( 'superslice-admin', SUPERSLICE_URL . 'assets/admin.css', array(), SUPERSLICE_VERSION );
+		printf( '<p><a class="button button-small superslice-download" href="%s"><span class="dashicons dashicons-download"></span> %s</a></p>', esc_url( superslice_file_url( $item_id ) ), esc_html__( 'Download 3D file', 'superslice' ) );
 	}
 }, 10, 2 );
 
@@ -436,8 +433,9 @@ add_action( 'admin_post_superslice_file', function () {
 		wp_die( esc_html__( 'You are not allowed to download this file.', 'superslice' ), 403 );
 	}
 	$item = $item_id ? WC_Order_Factory::get_order_item( $item_id ) : null;
-	$path = $item ? realpath( (string) $item->get_meta( '_superslice_file' ) ) : false;
-	$root = realpath( superslice_upload_dir() );
+	$kept = $item ? superslice_kept_path( $item->get_meta( '_superslice_file' ) ) : false;
+	$path = $kept ? realpath( $kept ) : false;
+	$root = superslice_files_dir() ? realpath( superslice_files_dir() ) : false;
 	if ( ! $path || ! $root || 0 !== strpos( $path, $root . DIRECTORY_SEPARATOR ) || ! is_file( $path ) ) {
 		wp_die( esc_html__( 'This file is no longer on the server.', 'superslice' ), 404 );
 	}
@@ -446,7 +444,7 @@ add_action( 'admin_post_superslice_file', function () {
 	header( 'Content-Type: application/octet-stream' );
 	header( 'Content-Disposition: attachment; filename="' . str_replace( '"', '', $name ) . '"' );
 	header( 'Content-Length: ' . filesize( $path ) );
-	readfile( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+	readfile( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- streams the file to the browser without loading it into memory
 	exit;
 } );
 
@@ -463,7 +461,7 @@ add_action( 'woocommerce_email_after_order_table', function ( $order, $sent_to_a
 	}
 	$url = $order->get_edit_order_url();
 	if ( $plain_text ) {
-		echo esc_html( __( '3D files:', 'superslice' ) . ' ' . implode( ', ', $files ) . "\n" . __( 'Download them from the order:', 'superslice' ) . ' ' ) . esc_url_raw( $url ) . "\n\n";
+		echo esc_html( __( '3D files:', 'superslice' ) . ' ' . implode( ', ', $files ) . "\n" . __( 'Download them from the order:', 'superslice' ) . ' ' ) . esc_url( $url, null, 'db' ) . "\n\n";
 		return;
 	}
 	printf( '<p><strong>%s</strong> %s<br><a href="%s">%s</a></p>', esc_html__( '3D files:', 'superslice' ), esc_html( implode( ', ', $files ) ), esc_url( $url ), esc_html__( 'Download them from the order', 'superslice' ) );

@@ -194,7 +194,7 @@ function superslice_step_printer( array $setup ) {
 			$sizes   = $mine;
 			printf( '<tr><td><label><input type="checkbox" name="printers[%s][%d]" value="1" %s> %s</label>%s</td><td>', esc_attr( $sid ), (int) $i, checked( (bool) $mine, true, false ), esc_html( $p['label'] ), $p['own_id'] ? ' <span class="superslice-muted">' . esc_html__( 'Your own profile', 'superslice' ) . '</span>' : '' );
 			foreach ( $p['nozzles'] as $n ) {
-				printf( '<label style="margin-right:12px"><input type="checkbox" name="nozzles[%s][%d][]" value="%s" %s> %s mm</label>', esc_attr( $sid ), (int) $i, esc_attr( $n['preset'] ), checked( in_array( $n['preset'], $sizes, true ), true, false ), esc_html( $n['size'] ) );
+				printf( '<label class="superslice-nozzle"><input type="checkbox" name="nozzles[%s][%d][]" value="%s" %s> %s mm</label>', esc_attr( $sid ), (int) $i, esc_attr( $n['preset'] ), checked( in_array( $n['preset'], $sizes, true ), true, false ), esc_html( $n['size'] ) );
 			}
 			echo '</td></tr>';
 		}

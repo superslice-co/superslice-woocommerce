@@ -15,20 +15,24 @@ if ( is_array( $superslice_connection ) && ! empty( $superslice_connection['api_
 foreach ( array( 'superslice_connection', 'superslice_setup', 'superslice_problem', 'superslice_print_product' ) as $superslice_option ) {
 	delete_option( $superslice_option );
 }
+delete_post_meta_by_key( '_superslice_quote' );
 
 wp_clear_scheduled_hook( 'superslice_daily' );
 delete_option( 'superslice_version' );
 
 global $wpdb;
-$wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}superslice_limits" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseSchema.DirectQuery -- our own table
+$wpdb->query( "DROP TABLE IF EXISTS {$wpdb->prefix}superslice_limits" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- drops our own table
 // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- transients have no API to delete by prefix
 $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LIKE %s OR option_name LIKE %s", $wpdb->esc_like( '_transient_superslice_' ) . '%', $wpdb->esc_like( '_transient_timeout_superslice_' ) . '%' ) );
 
 // Files that orders still reference stay, so shops can print them after the plugin is gone.
 require_once __DIR__ . '/includes/cleanup.php';
-if ( ! superslice_delete_files( 0 ) ) {
-	$superslice_dir = trailingslashit( wp_upload_dir( null, false )['basedir'] ) . 'superslice';
-	wp_delete_file( $superslice_dir . '/index.php' );
-	wp_delete_file( $superslice_dir . '/.htaccess' );
-	@rmdir( $superslice_dir ); // phpcs:ignore WordPress.PHP.NoSilencedErrors, WordPress.WP.AlternativeFunctions -- nothing left to keep
+$superslice_dir = superslice_files_dir();
+if ( $superslice_dir && is_dir( $superslice_dir ) && ! superslice_delete_files( 0 ) ) {
+	foreach ( array( 'index.html', 'index.php', '.htaccess' ) as $superslice_guard ) {
+		wp_delete_file( $superslice_dir . '/' . $superslice_guard );
+	}
+	if ( 2 === count( (array) scandir( $superslice_dir ) ) ) {
+		rmdir( $superslice_dir ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- removes our own folder once it's empty
+	}
 }

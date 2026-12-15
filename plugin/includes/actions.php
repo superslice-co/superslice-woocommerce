@@ -47,8 +47,7 @@ function superslice_in( $key, $default = '' ) {
 
 /** An uploaded file of the verified request: { name, bytes }, null when none was sent, or an error code. */
 function superslice_uploaded( $key, array $extensions, $max ) {
-	// The nonce is checked in superslice_dispatch, and the file is checked field by field below.
-	$f = isset( $_FILES[ $key ] ) ? $_FILES[ $key ] : null; // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+	$f = isset( $_FILES[ $key ] ) ? $_FILES[ $key ] : null; // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- the nonce is checked in superslice_dispatch, the file field by field below
 	if ( ! $f || UPLOAD_ERR_NO_FILE === $f['error'] ) {
 		return null;
 	}
@@ -59,7 +58,7 @@ function superslice_uploaded( $key, array $extensions, $max ) {
 	if ( UPLOAD_ERR_OK !== $f['error'] || ! in_array( strtolower( pathinfo( $name, PATHINFO_EXTENSION ) ), $extensions, true ) || ! is_uploaded_file( $f['tmp_name'] ) ) {
 		return 'wrong_type';
 	}
-	return array( 'name' => $name, 'bytes' => file_get_contents( $f['tmp_name'] ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions
+	return array( 'name' => $name, 'bytes' => file_get_contents( $f['tmp_name'] ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- reads the upload from PHP's temp folder
 }
 
 function superslice_is_number( $s ) {
@@ -308,7 +307,10 @@ function superslice_do_test_quote() {
 	if ( null === $q['scale'] ) {
 		return $back + array( 'flash' => array( 'error', superslice_shopper_error( 'size_range' ) ) );
 	}
-	$bytes = 1 != $q['scale'] ? superslice_scale_stl( $file['bytes'], $q['scale'] ) : $file['bytes']; // phpcs:ignore Universal.Operators.StrictComparisons -- a float factor
+	$bytes = 'stl' === strtolower( pathinfo( $file['name'], PATHINFO_EXTENSION ) ) ? superslice_clean_stl( $file['bytes'], $q['scale'] ) : $file['bytes'];
+	if ( false === $bytes ) {
+		return $back + array( 'flash' => array( 'error', superslice_shopper_error( 'wrong_type' ) ) );
+	}
 	$quote = superslice_start_quote( $setup, $q['material'], $file['name'], $bytes, '', $q['metadata'], $q['picks'] );
 	if ( is_wp_error( $quote ) ) {
 		return $back + array( 'flash' => array( 'error', 400 === superslice_error_status( $quote ) && 'slicer_off' !== superslice_error_code( $quote ) ? __( "Superslice couldn't price with this setup. Check your printers and materials, then try again.", 'superslice' ) : superslice_api_message( $quote ) ) );

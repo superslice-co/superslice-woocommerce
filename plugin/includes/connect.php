@@ -15,8 +15,9 @@ function superslice_shop_name() {
 	return mb_substr( wp_strip_all_tags( html_entity_decode( get_bloginfo( 'name' ), ENT_QUOTES, 'UTF-8' ) ), 0, 100 );
 }
 
+// The console adds state and code to this address and keeps what it already holds. Not wp_nonce_url, which escapes & for HTML.
 function superslice_connect_callback() {
-	return add_query_arg( 'action', 'superslice_connected', admin_url( 'admin-post.php' ) );
+	return add_query_arg( array( 'action' => 'superslice_connected', '_wpnonce' => wp_create_nonce( 'superslice_connected' ) ), admin_url( 'admin-post.php' ) );
 }
 
 /** Sends the copartner to the console with a fresh state and PKCE challenge, both remembered for 15 minutes. */
@@ -34,17 +35,16 @@ function superslice_do_connect() {
 	return array( 'to' => $url, 'external' => true );
 }
 
-// The console sends the browser back here. The state stands in for a nonce: only this user's own Connect click made it.
+// The console sends the browser back here. The state, stored for this user's own Connect click, is checked too.
 add_action( 'admin_post_superslice_connected', 'superslice_connected_callback' );
 function superslice_connected_callback() {
 	if ( ! current_user_can( SUPERSLICE_CAP ) ) {
 		wp_die( esc_html__( 'You are not allowed to do that.', 'superslice' ), 403 );
 	}
-	// phpcs:disable WordPress.Security.NonceVerification.Recommended -- checked against the stored state below
+	check_admin_referer( 'superslice_connected' );
 	$state = isset( $_GET['state'] ) ? sanitize_text_field( wp_unslash( $_GET['state'] ) ) : '';
 	$code  = isset( $_GET['code'] ) ? sanitize_text_field( wp_unslash( $_GET['code'] ) ) : '';
 	$error = isset( $_GET['error'] ) ? sanitize_key( wp_unslash( $_GET['error'] ) ) : '';
-	// phpcs:enable
 	$saved = $state && preg_match( '/^[A-Za-z0-9]+$/', $state ) ? get_transient( 'superslice_connect_' . $state ) : false;
 	if ( $saved ) {
 		delete_transient( 'superslice_connect_' . $state );

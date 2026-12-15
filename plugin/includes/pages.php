@@ -301,7 +301,7 @@ function superslice_page_quotes() {
 	}
 	echo '</tbody></table>';
 	$links = paginate_links( array(
-		'base'    => add_query_arg( 'paged', '%#%' ),
+		'base'    => add_query_arg( 'paged', '%#%', superslice_url( 'superslice-quotes', array( 'show' => $show, 'status' => $status ) ) ),
 		'format'  => '',
 		'current' => $paged,
 		'total'   => max( 1, (int) ceil( count( $rows ) / $per ) ),

@@ -67,3 +67,7 @@ td > .superslice-choose:first-child { margin-left: 0; }
 .superslice-case select, .superslice-case input { width: 100%; max-width: none; margin: 0; }
 .superslice-error { color: #b32d2e; }
 .superslice-wrap h4 { margin: 16px 0 4px; }
+.superslice-nozzle { margin-right: 12px; }
+.superslice-colour-name { width: 12em; }
+.superslice-result .spinner { float: none; margin: 0 6px 0 0; }
+.superslice-download .dashicons { vertical-align: text-bottom; }

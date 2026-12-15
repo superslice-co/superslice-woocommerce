@@ -8,8 +8,8 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2026-12-09T14:41:51+00:00\n"
-"Project-Id-Version: Superslice 1.0.3\n"
+"POT-Creation-Date: 2026-12-15T00:42:43+00:00\n"
+"Project-Id-Version: Superslice 1.0.8\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/superslice\n"
 "X-Domain: superslice\n"
 "X-Generator: WP-CLI 3.0.1\n"
@@ -37,7 +37,7 @@ msgid "https://superslice.co"
 msgstr ""
 
 #: includes/actions.php:9
-#: includes/connect.php:41
+#: includes/connect.php:42
 msgid "You are not allowed to do that."
 msgstr ""
 
@@ -45,93 +45,93 @@ msgstr ""
 msgid "Unknown action."
 msgstr ""
 
-#: includes/actions.php:141
-#: includes/actions.php:286
+#: includes/actions.php:142
+#: includes/actions.php:287
 msgid "Saved."
 msgstr ""
 
-#: includes/actions.php:250
+#: includes/actions.php:251
 msgid "Every charge needs a name and a number. Use 0 for anything you don't charge."
 msgstr ""
 
-#: includes/actions.php:254
+#: includes/actions.php:255
 #: includes/pricing.php:282
 msgid "Two charges have the same name. Give each charge its own name."
 msgstr ""
 
-#: includes/actions.php:265
+#: includes/actions.php:266
 msgid "Prices saved."
 msgstr ""
 
-#: includes/actions.php:271
+#: includes/actions.php:272
 msgid "Packing"
 msgstr ""
 
-#: includes/actions.php:271
+#: includes/actions.php:272
 msgid "Packing fee"
 msgstr ""
 
-#: includes/actions.php:272
+#: includes/actions.php:273
 msgid "Profit margin"
 msgstr ""
 
-#: includes/actions.php:273
+#: includes/actions.php:274
 msgid "Setup fee"
 msgstr ""
 
-#: includes/actions.php:283
+#: includes/actions.php:284
 msgid "Quotes per hour must be a number from 1 to 1000."
 msgstr ""
 
-#: includes/actions.php:295
-#: includes/pages-settings.php:324
+#: includes/actions.php:296
+#: includes/pages-settings.php:332
 msgid "Quotes can't be priced yet. Check your prices are set and your materials are picked."
 msgstr ""
 
-#: includes/actions.php:312
+#: includes/actions.php:316
 msgid "Superslice couldn't price with this setup. Check your printers and materials, then try again."
 msgstr ""
 
-#: includes/actions.php:325
+#: includes/actions.php:329
 msgid "Get a 3D print quote"
 msgstr ""
 
-#: includes/actions.php:329
+#: includes/actions.php:333
 msgid "We couldn't create the page. Try again."
 msgstr ""
 
-#: includes/actions.php:333
+#: includes/actions.php:337
 msgid "Your quote page is ready. Shoppers can open it now."
 msgstr ""
 
-#: includes/actions.php:351
-#: includes/actions.php:365
+#: includes/actions.php:355
+#: includes/actions.php:369
 msgid "That file is over 1 MB. Export just the profiles you need and try again."
 msgstr ""
 
-#: includes/actions.php:351
+#: includes/actions.php:355
 msgid "Choose a profile file to upload."
 msgstr ""
 
-#: includes/actions.php:363
+#: includes/actions.php:367
 msgid "Your plan can't hold more profiles. Delete one, or change plan, then try again."
 msgstr ""
 
-#: includes/actions.php:367
+#: includes/actions.php:371
 msgid "You already have a profile with that name. Delete the old one first, or rename it in your slicer."
 msgstr ""
 
-#: includes/actions.php:369
+#: includes/actions.php:373
 msgid "We couldn't read that file. In your slicer, export the printer, filament or print settings profile and upload the file it saves."
 msgstr ""
 
 #. translators: %s: profile names
-#: includes/actions.php:377
+#: includes/actions.php:381
 #, php-format
 msgid "Added %s. We're checking it now."
 msgstr ""
 
-#: includes/actions.php:399
+#: includes/actions.php:403
 msgid "Profile deleted."
 msgstr ""
 
@@ -152,7 +152,7 @@ msgstr ""
 #: includes/admin.php:12
 #: includes/pages-settings.php:160
 #: includes/pages.php:142
-#: includes/wizard.php:363
+#: includes/wizard.php:365
 msgid "Prices"
 msgstr ""
 
@@ -172,7 +172,7 @@ msgstr ""
 
 #: includes/admin.php:25
 #: includes/pages-settings.php:23
-#: includes/pages-settings.php:412
+#: includes/pages-settings.php:420
 msgid "Your own slicer settings"
 msgstr ""
 
@@ -251,7 +251,17 @@ msgstr ""
 msgid "Superslice had a problem on its side. Try again in a few minutes."
 msgstr ""
 
-#: includes/api.php:131
+#: includes/api.php:133
+msgid "This slicer"
+msgstr ""
+
+#. translators: %s: slicer name, like Bambu Studio
+#: includes/api.php:140
+#, php-format
+msgid "%s is turned off for your Superslice organisation. Turn it on in the Superslice console under Slicers & presets, or pick another slicer in setup."
+msgstr ""
+
+#: includes/api.php:142
 msgid "Superslice couldn't do that. Try again, or contact us if it keeps happening."
 msgstr ""
 
@@ -306,7 +316,7 @@ msgid "Polycarbonate"
 msgstr ""
 
 #: includes/catalogue.php:317
-#: includes/wizard.php:259
+#: includes/wizard.php:261
 msgid "Other"
 msgstr ""
 
@@ -367,12 +377,12 @@ msgid "You cancelled connecting. Connect again whenever you are ready."
 msgstr ""
 
 #: includes/data.php:7
-#: includes/wizard.php:309
+#: includes/wizard.php:311
 msgid "Per gram of material"
 msgstr ""
 
 #: includes/data.php:8
-#: includes/wizard.php:310
+#: includes/wizard.php:312
 msgid "Per hour of printing"
 msgstr ""
 
@@ -396,12 +406,12 @@ msgid "%d min"
 msgstr ""
 
 #: includes/pages-settings.php:17
-#: includes/pages-settings.php:412
+#: includes/pages-settings.php:420
 msgid "Printers & materials"
 msgstr ""
 
 #: includes/pages-settings.php:24
-#: includes/wizard.php:360
+#: includes/wizard.php:362
 msgid "Printers"
 msgstr ""
 
@@ -415,10 +425,10 @@ msgstr ""
 
 #: includes/pages-settings.php:25
 #: includes/pages-settings.php:95
-#: includes/pages-settings.php:344
+#: includes/pages-settings.php:352
 #: includes/pages.php:117
-#: includes/quote.php:439
-#: includes/storefront.php:41
+#: includes/quote.php:475
+#: includes/storefront.php:56
 #: includes/wizard.php:188
 msgid "Printer"
 msgstr ""
@@ -437,7 +447,7 @@ msgid "Pick a printer"
 msgstr ""
 
 #: includes/pages-settings.php:38
-#: includes/wizard.php:361
+#: includes/wizard.php:363
 msgid "Materials"
 msgstr ""
 
@@ -473,15 +483,15 @@ msgstr ""
 
 #: includes/pages-settings.php:77
 #: includes/pages-settings.php:209
-#: includes/pages-settings.php:339
+#: includes/pages-settings.php:347
 #: includes/pages.php:114
-#: includes/quote.php:438
-#: includes/storefront.php:40
+#: includes/quote.php:474
+#: includes/storefront.php:55
 msgid "Colour"
 msgstr ""
 
 #: includes/pages-settings.php:84
-#: includes/pages-settings.php:438
+#: includes/pages-settings.php:446
 msgid "Print settings"
 msgstr ""
 
@@ -504,10 +514,10 @@ msgid "Tick a second nozzle size on a printer to offer this."
 msgstr ""
 
 #: includes/pages-settings.php:99
-#: includes/pages-settings.php:353
+#: includes/pages-settings.php:361
 #: includes/pages.php:119
-#: includes/quote.php:443
-#: includes/storefront.php:45
+#: includes/quote.php:479
+#: includes/storefront.php:60
 msgid "Build plate"
 msgstr ""
 
@@ -520,10 +530,10 @@ msgid "Otherwise quotes use a textured plate where the printer has one."
 msgstr ""
 
 #: includes/pages-settings.php:106
-#: includes/pages-settings.php:361
+#: includes/pages-settings.php:369
 #: includes/pages.php:120
-#: includes/quote.php:441
-#: includes/storefront.php:43
+#: includes/quote.php:477
+#: includes/storefront.php:58
 msgid "Quality"
 msgstr ""
 
@@ -536,10 +546,10 @@ msgid "A printer without this quality uses its usual one."
 msgstr ""
 
 #: includes/pages-settings.php:107
-#: includes/pages-settings.php:364
+#: includes/pages-settings.php:372
 #: includes/pages.php:121
-#: includes/quote.php:442
-#: includes/storefront.php:44
+#: includes/quote.php:478
+#: includes/storefront.php:59
 msgid "Infill"
 msgstr ""
 
@@ -554,7 +564,7 @@ msgstr ""
 
 #: includes/pages-settings.php:120
 #: includes/pages.php:130
-#: includes/quote.php:455
+#: includes/quote.php:491
 msgid "Supports"
 msgstr ""
 
@@ -600,8 +610,8 @@ msgstr ""
 
 #: includes/pages-settings.php:131
 #: includes/pages.php:122
-#: includes/quote.php:444
-#: includes/storefront.php:46
+#: includes/quote.php:480
+#: includes/storefront.php:61
 msgid "Size"
 msgstr ""
 
@@ -612,7 +622,7 @@ msgstr ""
 #: includes/pages-settings.php:135
 #: includes/pages-settings.php:169
 #: includes/pages-settings.php:217
-#: includes/pages-settings.php:306
+#: includes/pages-settings.php:314
 #: includes/wizard.php:120
 msgid "Save"
 msgstr ""
@@ -667,17 +677,17 @@ msgid "Other charge"
 msgstr ""
 
 #: includes/pages-settings.php:195
-#: includes/wizard.php:311
+#: includes/wizard.php:313
 msgid "Smallest order"
 msgstr ""
 
 #: includes/pages-settings.php:195
-#: includes/wizard.php:311
+#: includes/wizard.php:313
 msgid "No quote costs less than this."
 msgstr ""
 
 #: includes/pages-settings.php:196
-#: includes/wizard.php:320
+#: includes/wizard.php:322
 msgid "Example"
 msgstr ""
 
@@ -728,274 +738,274 @@ msgstr ""
 msgid "Where shoppers see it"
 msgstr ""
 
-#: includes/pages-settings.php:274
-#: includes/pages-settings.php:279
+#: includes/pages-settings.php:282
+#: includes/pages-settings.php:284
 msgid "Quote page"
 msgstr ""
 
-#: includes/pages-settings.php:274
+#: includes/pages-settings.php:282
 msgid "add it to your menu"
 msgstr ""
 
-#: includes/pages-settings.php:274
+#: includes/pages-settings.php:282
 msgid "Live"
 msgstr ""
 
-#: includes/pages-settings.php:274
+#: includes/pages-settings.php:282
 msgid "Edit page"
 msgstr ""
 
-#: includes/pages-settings.php:278
-msgid "Create quote page"
-msgstr ""
-
-#: includes/pages-settings.php:279
+#: includes/pages-settings.php:284
 msgid "A page of its own with the quote box."
 msgstr ""
 
-#: includes/pages-settings.php:279
+#: includes/pages-settings.php:284
 msgid "Not added"
 msgstr ""
 
-#: includes/pages-settings.php:282
+#: includes/pages-settings.php:286
+msgid "Create quote page"
+msgstr ""
+
+#: includes/pages-settings.php:290
 msgid "Product pages"
 msgstr ""
 
-#: includes/pages-settings.php:283
+#: includes/pages-settings.php:291
 msgid "On a product, tick \"Quote with Superslice\" under General."
 msgstr ""
 
 #. translators: %d: number of products
-#: includes/pages-settings.php:285
+#: includes/pages-settings.php:293
 #, php-format
 msgid "%d product"
 msgid_plural "%d products"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/pages-settings.php:285
-#: includes/pages-settings.php:292
+#: includes/pages-settings.php:293
+#: includes/pages-settings.php:300
 msgid "None"
 msgstr ""
 
-#: includes/pages-settings.php:286
+#: includes/pages-settings.php:294
 msgid "Products"
 msgstr ""
 
-#: includes/pages-settings.php:289
+#: includes/pages-settings.php:297
 msgid "Block"
 msgstr ""
 
-#: includes/pages-settings.php:290
+#: includes/pages-settings.php:298
 msgid "Add \"Superslice quote box\" in the block editor."
 msgstr ""
 
 #. translators: %d: number of pages
-#: includes/pages-settings.php:292
+#: includes/pages-settings.php:300
 #, php-format
 msgid "%d page"
 msgid_plural "%d pages"
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/pages-settings.php:293
+#: includes/pages-settings.php:301
 msgid "New page"
 msgstr ""
 
-#: includes/pages-settings.php:298
-#: includes/quote.php:446
+#: includes/pages-settings.php:306
+#: includes/quote.php:482
 msgid "Settings"
 msgstr ""
 
-#: includes/pages-settings.php:299
+#: includes/pages-settings.php:307
 msgid "3MF files"
 msgstr ""
 
-#: includes/pages-settings.php:300
+#: includes/pages-settings.php:308
 msgid "Use my settings"
 msgstr ""
 
-#: includes/pages-settings.php:300
+#: includes/pages-settings.php:308
 msgid "Use the settings saved in the file"
 msgstr ""
 
-#: includes/pages-settings.php:303
+#: includes/pages-settings.php:311
 msgid "A 3MF can carry quality, infill and supports. Printer and material always come from the quote box."
 msgstr ""
 
-#: includes/pages-settings.php:304
+#: includes/pages-settings.php:312
 msgid "Quotes per hour"
 msgstr ""
 
-#: includes/pages-settings.php:304
+#: includes/pages-settings.php:312
 msgid "The most your shop gives in an hour, so a few visitors can't use up your month. Each visitor also gets 10 an hour."
 msgstr ""
 
-#: includes/pages-settings.php:322
+#: includes/pages-settings.php:330
 msgid "Test quote"
 msgstr ""
 
-#: includes/pages-settings.php:331
+#: includes/pages-settings.php:339
 #: includes/pages.php:112
 #: includes/pages.php:287
-#: includes/quote.php:437
-#: includes/storefront.php:39
-#: includes/wizard.php:345
+#: includes/quote.php:473
+#: includes/storefront.php:54
+#: includes/wizard.php:347
 msgid "Material"
 msgstr ""
 
-#: includes/pages-settings.php:347
-#: includes/quote.php:440
-#: includes/storefront.php:42
+#: includes/pages-settings.php:355
+#: includes/quote.php:476
+#: includes/storefront.php:57
 msgid "Nozzle"
 msgstr ""
 
-#: includes/pages-settings.php:369
-#: includes/storefront.php:51
+#: includes/pages-settings.php:377
+#: includes/storefront.php:66
 msgid "Add supports"
 msgstr ""
 
-#: includes/pages-settings.php:371
-#: includes/storefront.php:34
+#: includes/pages-settings.php:379
+#: includes/storefront.php:49
 msgid "3D file"
 msgstr ""
 
-#: includes/pages-settings.php:371
+#: includes/pages-settings.php:379
 msgid "Optional. Without one we price a sample box, 40 × 30 × 20 mm."
 msgstr ""
 
-#: includes/pages-settings.php:372
-#: includes/storefront.php:35
+#: includes/pages-settings.php:380
+#: includes/storefront.php:50
 msgid "Get price"
 msgstr ""
 
-#: includes/pages-settings.php:372
+#: includes/pages-settings.php:380
 msgid "Test quotes count toward your monthly quotes."
 msgstr ""
 
-#: includes/pages-settings.php:379
-#: includes/storefront.php:53
+#: includes/pages-settings.php:387
+#: includes/storefront.php:68
 msgid "Working out the price…"
 msgstr ""
 
 #. translators: %s: grams
-#: includes/pages-settings.php:385
-#: includes/storefront.php:58
+#: includes/pages-settings.php:393
+#: includes/storefront.php:73
 #, php-format
 msgid "%s g of material"
 msgstr ""
 
-#: includes/pages-settings.php:387
+#: includes/pages-settings.php:395
 msgid "The slicer couldn't print this file. Try another file."
 msgstr ""
 
-#: includes/pages-settings.php:387
+#: includes/pages-settings.php:395
 msgid "This setup couldn't be priced. Check your printers, materials and prices."
 msgstr ""
 
 #. translators: %s: what Superslice said
-#: includes/pages-settings.php:390
+#: includes/pages-settings.php:398
 #, php-format
 msgid "Superslice said: %s"
 msgstr ""
 
-#: includes/pages-settings.php:401
+#: includes/pages-settings.php:409
 msgid "In Bambu Studio, choose File, Export, Export Preset Bundle, then upload the file it saves."
 msgstr ""
 
-#: includes/pages-settings.php:402
+#: includes/pages-settings.php:410
 msgid "In PrusaSlicer, choose File, Export, Export Config, then upload the .ini file."
 msgstr ""
 
-#: includes/pages-settings.php:403
+#: includes/pages-settings.php:411
 msgid "In Creality Print, choose File, Export, Export Presets, then upload the file it saves."
 msgstr ""
 
-#: includes/pages-settings.php:404
+#: includes/pages-settings.php:412
 msgid "In ElegooSlicer, choose File, Export, Export Preset Bundle, then upload the file it saves."
 msgstr ""
 
-#: includes/pages-settings.php:405
+#: includes/pages-settings.php:413
 msgid "In OrcaSlicer, choose File, Export, Export Preset Bundle, then upload the file it saves."
 msgstr ""
 
-#: includes/pages-settings.php:413
+#: includes/pages-settings.php:421
 msgid "Upload a profile"
 msgstr ""
 
-#: includes/pages-settings.php:414
+#: includes/pages-settings.php:422
 msgid "Tuned a printer, filament or print settings in your slicer? Upload the profile so quotes use your settings."
 msgstr ""
 
-#: includes/pages-settings.php:418
+#: includes/pages-settings.php:426
 msgid "Which slicer is it from?"
 msgstr ""
 
-#: includes/pages-settings.php:426
+#: includes/pages-settings.php:434
 msgid "Profile file"
 msgstr ""
 
-#: includes/pages-settings.php:427
+#: includes/pages-settings.php:435
 msgid "Upload"
 msgstr ""
 
-#: includes/pages-settings.php:436
+#: includes/pages-settings.php:444
 msgid "Printer profile"
 msgstr ""
 
-#: includes/pages-settings.php:436
+#: includes/pages-settings.php:444
 msgid "Shows up as a printer you can pick."
 msgstr ""
 
-#: includes/pages-settings.php:437
+#: includes/pages-settings.php:445
 msgid "Filament profile"
 msgstr ""
 
-#: includes/pages-settings.php:437
+#: includes/pages-settings.php:445
 msgid "Shows up as a material you can offer."
 msgstr ""
 
-#: includes/pages-settings.php:438
+#: includes/pages-settings.php:446
 msgid "Shows up as a quality you can pick, and shoppers too if you let them."
 msgstr ""
 
-#: includes/pages-settings.php:441
+#: includes/pages-settings.php:449
 msgid "Ready"
 msgstr ""
 
-#: includes/pages-settings.php:442
+#: includes/pages-settings.php:450
 msgid "Checking"
 msgstr ""
 
-#: includes/pages-settings.php:443
+#: includes/pages-settings.php:451
 msgid "Didn't work"
 msgstr ""
 
 #. translators: %s: the slicer's message
-#: includes/pages-settings.php:459
+#: includes/pages-settings.php:467
 msgid "The slicer couldn't load it."
 msgstr ""
 
-#: includes/pages-settings.php:459
+#: includes/pages-settings.php:467
 #, php-format
 msgid "It said: \"%s\"."
 msgstr ""
 
-#: includes/pages-settings.php:459
+#: includes/pages-settings.php:467
 msgid "Fix it in your slicer, export it again, delete this one and upload the new file."
 msgstr ""
 
-#: includes/pages-settings.php:464
+#: includes/pages-settings.php:472
 msgid "Delete this profile? Materials that use it are removed from your quote box, so shoppers can't pick them any more."
 msgstr ""
 
 #. translators: %s: profile name
-#: includes/pages-settings.php:466
+#: includes/pages-settings.php:474
 #, php-format
 msgid "Delete %s"
 msgstr ""
 
-#: includes/pages-settings.php:466
+#: includes/pages-settings.php:474
 msgid "Delete"
 msgstr ""
 
@@ -1283,12 +1293,12 @@ msgid "Filter"
 msgstr ""
 
 #: includes/pages.php:287
-#: includes/storefront.php:353
+#: includes/storefront.php:377
 msgid "File"
 msgstr ""
 
 #: includes/pages.php:287
-#: includes/storefront.php:354
+#: includes/storefront.php:378
 msgid "Print time"
 msgstr ""
 
@@ -1446,7 +1456,7 @@ msgid "Yes"
 msgstr ""
 
 #: includes/quote.php:225
-#: includes/quote.php:427
+#: includes/quote.php:463
 msgid "No"
 msgstr ""
 
@@ -1462,170 +1472,170 @@ msgstr ""
 msgid "File in centimetres"
 msgstr ""
 
-#: includes/quote.php:398
+#: includes/quote.php:430
 msgid "Your prices are in another currency than your shop's, so quotes can't be priced. Save your prices again."
 msgstr ""
 
-#: includes/quote.php:398
+#: includes/quote.php:430
 msgid "Quotes came back without a price. Check your prices are switched on in the Superslice console."
 msgstr ""
 
 #. translators: %d: grams
-#: includes/quote.php:430
+#: includes/quote.php:466
 #, php-format
 msgid "Yes, about %d g"
 msgstr ""
 
-#: includes/quote.php:430
+#: includes/quote.php:466
 msgid "Not needed"
 msgstr ""
 
-#: includes/quote.php:445
+#: includes/quote.php:481
 msgid "Units"
 msgstr ""
 
-#: includes/quote.php:607
+#: includes/quote.php:759
 msgid "You've used every quote in your plan this month, so shoppers can't get prices."
 msgstr ""
 
-#: includes/storefront.php:11
+#: includes/storefront.php:27
 msgid "Get an instant 3D printing quote"
 msgstr ""
 
-#: includes/storefront.php:14
+#: includes/storefront.php:31
 msgid "Only you can see this. Finish setup in Superslice and this box starts giving prices."
 msgstr ""
 
-#: includes/storefront.php:15
+#: includes/storefront.php:32
 msgid "Instant quotes aren't available right now. Please contact us for a price."
 msgstr ""
 
-#: includes/storefront.php:27
+#: includes/storefront.php:36
 msgid "Loading…"
 msgstr ""
 
-#: includes/storefront.php:27
+#: includes/storefront.php:36
 msgid "Turn on JavaScript to get a price."
 msgstr ""
 
-#: includes/storefront.php:33
+#: includes/storefront.php:48
 msgid "Drop your 3D file here, or click to choose one"
 msgstr ""
 
-#: includes/storefront.php:47
+#: includes/storefront.php:62
 msgid "Your file is in"
 msgstr ""
 
-#: includes/storefront.php:48
+#: includes/storefront.php:63
 msgid "Millimetres"
 msgstr ""
 
-#: includes/storefront.php:49
+#: includes/storefront.php:64
 msgid "Centimetres"
 msgstr ""
 
-#: includes/storefront.php:50
+#: includes/storefront.php:65
 msgid "Inches"
 msgstr ""
 
-#: includes/storefront.php:52
+#: includes/storefront.php:67
 msgid "We'll print it with the settings saved in your 3MF file."
 msgstr ""
 
-#: includes/storefront.php:54
+#: includes/storefront.php:69
 msgid "Something went wrong. Check your connection and try again."
 msgstr ""
 
 #. translators: %s: print time
-#: includes/storefront.php:56
+#: includes/storefront.php:71
 #, php-format
 msgid "Prints in about %s"
 msgstr ""
 
-#: includes/storefront.php:59
+#: includes/storefront.php:74
 msgid "Note for the shop (optional)"
 msgstr ""
 
-#: includes/storefront.php:60
+#: includes/storefront.php:75
 msgid "A deadline, or which side should look best"
 msgstr ""
 
-#: includes/storefront.php:61
+#: includes/storefront.php:76
 msgid "Quantity"
 msgstr ""
 
-#: includes/storefront.php:62
+#: includes/storefront.php:77
 msgid "Add to cart"
 msgstr ""
 
-#: includes/storefront.php:83
+#: includes/storefront.php:98
 msgid "Quote with Superslice"
 msgstr ""
 
-#: includes/storefront.php:84
+#: includes/storefront.php:99
 msgid "Shoppers upload a 3D file and get a price, instead of a fixed price and Add to cart button."
 msgstr ""
 
-#: includes/storefront.php:113
+#: includes/storefront.php:130
 msgid "Priced from your 3D file"
 msgstr ""
 
-#: includes/storefront.php:119
-#: includes/storefront.php:137
+#: includes/storefront.php:136
+#: includes/storefront.php:154
 msgid "Get a quote"
 msgstr ""
 
-#: includes/storefront.php:252
+#: includes/storefront.php:272
 msgid "3D print"
 msgstr ""
 
 #. translators: %s: file name
-#: includes/storefront.php:321
+#: includes/storefront.php:345
 #, php-format
 msgid "Setup fee for %s"
 msgstr ""
 
-#: includes/storefront.php:321
+#: includes/storefront.php:345
 #, php-format
 msgid "Smallest order top-up for %s"
 msgstr ""
 
 #. translators: %s: grams
-#: includes/storefront.php:356
+#: includes/storefront.php:380
 msgid "Material used"
 msgstr ""
 
-#: includes/storefront.php:356
+#: includes/storefront.php:380
 #, php-format
 msgid "%s g"
 msgstr ""
 
-#: includes/storefront.php:359
+#: includes/storefront.php:383
 msgid "Note"
 msgstr ""
 
-#: includes/storefront.php:399
+#: includes/storefront.php:424
 msgid "Download 3D file"
 msgstr ""
 
-#: includes/storefront.php:408
+#: includes/storefront.php:433
 msgid "You are not allowed to download this file."
 msgstr ""
 
-#: includes/storefront.php:414
+#: includes/storefront.php:440
 msgid "This file is no longer on the server."
 msgstr ""
 
-#: includes/storefront.php:438
-#: includes/storefront.php:441
+#: includes/storefront.php:464
+#: includes/storefront.php:467
 msgid "3D files:"
 msgstr ""
 
-#: includes/storefront.php:438
+#: includes/storefront.php:464
 msgid "Download them from the order:"
 msgstr ""
 
-#: includes/storefront.php:441
+#: includes/storefront.php:467
 msgid "Download them from the order"
 msgstr ""
 
@@ -1727,76 +1737,76 @@ msgstr ""
 msgid "Tick at least one slicer. Not sure? Pick the one made by your printer's brand."
 msgstr ""
 
-#: includes/wizard.php:193
+#: includes/wizard.php:195
 msgid "Your own profile"
 msgstr ""
 
-#: includes/wizard.php:201
+#: includes/wizard.php:203
 msgid "Tick each printer and every nozzle size you own. Most come with 0.4 mm."
 msgstr ""
 
-#: includes/wizard.php:201
+#: includes/wizard.php:203
 msgid "Printer missing? Tell us."
 msgstr ""
 
-#: includes/wizard.php:225
+#: includes/wizard.php:227
 msgid "Tick at least one printer."
 msgstr ""
 
-#: includes/wizard.php:270
+#: includes/wizard.php:272
 msgid "PLA and PETG are the most common. "
 msgstr ""
 
-#: includes/wizard.php:270
+#: includes/wizard.php:272
 msgid "Shoppers pick one of these. Generic fits most brands. Rename them and add colours later."
 msgstr ""
 
-#: includes/wizard.php:283
+#: includes/wizard.php:285
 msgid "Tick at least one material."
 msgstr ""
 
-#: includes/wizard.php:309
+#: includes/wizard.php:311
 msgid "Filament plus your profit, supports included."
 msgstr ""
 
-#: includes/wizard.php:310
+#: includes/wizard.php:312
 msgid "Power, wear and your time. 0 if you don't charge for time."
 msgstr ""
 
-#: includes/wizard.php:320
-#: includes/wizard.php:363
+#: includes/wizard.php:322
+#: includes/wizard.php:365
 msgid "A 50 g print that takes 3 hours costs"
 msgstr ""
 
-#: includes/wizard.php:320
+#: includes/wizard.php:322
 msgid "Typical prices, filled in for you. Add packing fees or a margin on the Prices page later."
 msgstr ""
 
-#: includes/wizard.php:327
+#: includes/wizard.php:329
 msgid "Enter a number in each box. Use 0 for anything you don't charge."
 msgstr ""
 
-#: includes/wizard.php:345
+#: includes/wizard.php:347
 msgid "Printing time"
 msgstr ""
 
-#: includes/wizard.php:365
+#: includes/wizard.php:367
 msgid "Put the quote box on your shop"
 msgstr ""
 
-#: includes/wizard.php:365
+#: includes/wizard.php:367
 msgid "This makes a page called \"Get a 3D print quote\". Add it to your menu, or place the box elsewhere later."
 msgstr ""
 
-#: includes/wizard.php:367
+#: includes/wizard.php:369
 msgid "Create my quote page"
 msgstr ""
 
-#: includes/wizard.php:368
+#: includes/wizard.php:370
 msgid "Try a test quote first"
 msgstr ""
 
-#: includes/wizard.php:369
+#: includes/wizard.php:371
 msgid "Go to home"
 msgstr ""
 

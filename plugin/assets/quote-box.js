@@ -135,7 +135,12 @@
 			if ( state.supports ) { form.set( 'supports', '1' ); }
 			var started = Date.now();
 			function settle( q ) {
-				if ( q.status === 'priced' ) { return priced( q ); }
+				if ( q.status === 'priced' ) {
+					// Add to cart needs a nonce for this visitor, which a cached page can't carry.
+					var ask = new FormData();
+					ask.set( 'action', 'superslice_cart_nonce' );
+					return send( config.ajax, { method: 'POST', body: ask } ).then( function ( r ) { priced( q, r.data ); } );
+				}
 				if ( q.status === 'failed' ) { return error( q.error ); }
 				// Most files price in under a minute; past ten the worker is stuck, and waiting longer helps no one.
 				if ( Date.now() - started > 600000 ) { return error( t.failed ); }
@@ -150,7 +155,7 @@
 		}
 
 		// The picks the price was worked out for are still on screen above it, so the result shows only what's new.
-		function priced( q ) {
+		function priced( q, nonce ) {
 			var qty = el( 'input', { type: 'number', name: 'quantity', min: '1', max: '100', value: '1' } );
 			var note = el( 'textarea', { name: 'note', rows: '2', maxlength: '500', placeholder: t.notePlace } );
 			result.replaceChildren( el( 'div', { 'class': 'superslice-qb-result' },
@@ -158,7 +163,7 @@
 				el( 'p', { 'class': 'superslice-qb-facts' }, el( 'span', {}, fill( t.prints, q.time ) ), el( 'span', {}, fill( t.grams, q.grams ) ) ),
 				el( 'form', { method: 'post', action: '' },
 					el( 'input', { type: 'hidden', name: 'superslice_add_quote', value: q.id } ),
-					el( 'input', { type: 'hidden', name: '_wpnonce', value: q.nonce } ),
+					el( 'input', { type: 'hidden', name: '_wpnonce', value: nonce } ),
 					el( 'input', { type: 'hidden', name: 'superslice_product', value: String( config.product || '' ) } ),
 					field( t.note, note ),
 					el( 'div', { 'class': 'superslice-qb-actions' }, field( t.quantity, qty ), el( 'button', { type: 'submit', 'class': 'button alt wp-element-button' }, t.addToCart ) ) ) ) );

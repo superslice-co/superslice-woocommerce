@@ -25,7 +25,7 @@ function superslice_delete_files( $max_age ) {
 	$cutoff = time() - $max_age;
 	$left   = 0;
 	foreach ( (array) glob( $dir . '/*' ) as $path ) {
-		if ( in_array( basename( $path ), array( 'index.html', 'index.php' ), true ) || ! is_file( $path ) ) {
+		if ( 'index.html' === basename( $path ) || ! is_file( $path ) ) {
 			continue;
 		}
 		if ( isset( $used[ basename( $path ) ] ) || filemtime( $path ) > $cutoff ) {
@@ -37,6 +37,7 @@ function superslice_delete_files( $max_age ) {
 	return $left;
 }
 
+// A day past the quote's life, since a file is kept a little before its quote is priced.
 add_action( 'superslice_daily', function () {
-	superslice_delete_files( SUPERSLICE_QUOTE_TTL );
+	superslice_delete_files( SUPERSLICE_QUOTE_TTL + DAY_IN_SECONDS );
 } );

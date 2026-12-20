@@ -564,7 +564,7 @@ function superslice_visitor_bucket( $ip ) {
 	if ( false !== $bin ) {
 		$ip = bin2hex( substr( $bin, 0, 8 ) );
 	}
-	return 'v' . md5( $ip );
+	return 'v' . hash_hmac( 'md5', $ip, wp_salt( 'nonce' ) );
 }
 
 // Cloudflare's published ranges (https://www.cloudflare.com/ips/), as of December 2026.
@@ -953,7 +953,7 @@ function superslice_3mf_write( $path, array $shape, $to ) {
 	return fclose( $fh ) && $ok && $wrote; // phpcs:ignore WordPress.WP.AlternativeFunctions -- see fopen above
 }
 
-/** Where shoppers' files are kept, with what keeps web servers from listing or serving them; false when it can't be made. */
+/** Where shoppers' files are kept, with what keeps web servers from listing or serving them; false when either can't be made. */
 function superslice_upload_dir() {
 	$dir = superslice_files_dir();
 	if ( ! $dir || ! wp_mkdir_p( $dir ) ) {
@@ -964,21 +964,29 @@ function superslice_upload_dir() {
 		'.htaccess'  => "<IfModule mod_authz_core.c>\nRequire all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\nDeny from all\n</IfModule>\n",
 	);
 	foreach ( $guards as $file => $text ) {
-		if ( ! file_exists( $dir . '/' . $file ) ) {
-			file_put_contents( $dir . '/' . $file, $text ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- WP_Filesystem may need credentials, which a shopper's request can't give
+		// phpcs:ignore WordPress.WP.AlternativeFunctions -- WP_Filesystem may need credentials, which a shopper's request can't give
+		if ( ! file_exists( $dir . '/' . $file ) && false === file_put_contents( $dir . '/' . $file, $text ) ) {
+			return false;
 		}
 	}
 	return $dir;
 }
 
 /**
- * Keeps a file for the shop to print and returns its name in the upload folder, or false. The shopper's name loses its
- * inner dots, so x.php.stl can't leave a second extension a server would run; the random prefix keeps names from
- * colliding or being guessed.
+ * Keeps a file for the shop to print and returns its name in the upload folder, or false. Only an STL or 3MF without
+ * code is kept. The shopper's name loses its inner dots, so x.php.stl can't leave a second extension a server would
+ * run; the random prefix keeps names from colliding or being guessed.
  */
 function superslice_keep_file( $name, $bytes ) {
+	$ext = strtolower( pathinfo( $name, PATHINFO_EXTENSION ) );
+	if ( ! in_array( $ext, SUPERSLICE_EXTENSIONS, true ) || superslice_has_code( $bytes ) ) {
+		return false;
+	}
 	$dir  = superslice_upload_dir();
-	$kept = strtolower( wp_generate_password( 20, false ) ) . '-' . str_replace( '.', '-', pathinfo( $name, PATHINFO_FILENAME ) ) . '.' . strtolower( pathinfo( $name, PATHINFO_EXTENSION ) );
+	$base = mb_substr( str_replace( '.', '-', sanitize_file_name( pathinfo( $name, PATHINFO_FILENAME ) ) ), 0, 100 );
+	$kept = bin2hex( random_bytes( 10 ) ) . '-' . ( '' === $base ? 'model' : $base ) . '.' . $ext;
+	// The bytes are always geometry we rebuilt (superslice_clean_stl or superslice_clean_3mf), never the shopper's upload,
+	// and the folder is uploads/superslice from wp_upload_dir(), which superslice_upload_dir guards against direct access.
 	return $dir && false !== file_put_contents( $dir . '/' . $kept, $bytes ) ? $kept : false; // phpcs:ignore WordPress.WP.AlternativeFunctions -- WP_Filesystem may need credentials, which a shopper's request can't give
 }
 

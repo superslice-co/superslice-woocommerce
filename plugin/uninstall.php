@@ -29,7 +29,7 @@ $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name LI
 require_once __DIR__ . '/includes/cleanup.php';
 $superslice_dir = superslice_files_dir();
 if ( $superslice_dir && is_dir( $superslice_dir ) && ! superslice_delete_files( 0 ) ) {
-	foreach ( array( 'index.html', 'index.php', '.htaccess' ) as $superslice_guard ) {
+	foreach ( array( 'index.html', '.htaccess' ) as $superslice_guard ) {
 		wp_delete_file( $superslice_dir . '/' . $superslice_guard );
 	}
 	if ( 2 === count( (array) scandir( $superslice_dir ) ) ) {

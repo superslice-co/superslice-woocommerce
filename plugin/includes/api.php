@@ -9,17 +9,18 @@ const SUPERSLICE_CATALOGUE_TTL = HOUR_IN_SECONDS;
  * { status, code, title, errors, retry_after }. Status 0 means Superslice couldn't be reached.
  *
  * $form sends multipart instead of JSON: field => string, or field => array( filename, bytes ).
- * A 429 is retried after the wait the API asks for, a few times.
+ * A 429 is retried after the wait the API asks for, a few times, except on reads for shoppers' pages, which can't wait.
  */
 function superslice_api( $method, $path, $body = null, $form = null, $key = null ) {
-	$own = null === $key;
+	$shopper = 'GET' === $method && ! is_admin();
+	$own     = null === $key;
 	$key = $own ? superslice_api_key() : $key;
 	if ( ! $key && $own ) {
 		return superslice_api_error( 401, 'unauthorized', 'not connected' );
 	}
 	$args = array(
 		'method'  => $method,
-		'timeout' => $form ? 120 : 30,
+		'timeout' => $form ? 120 : ( $shopper ? 10 : 30 ),
 		'headers' => array(
 			'Accept'     => 'application/json',
 			'User-Agent' => 'Superslice-WooCommerce/' . SUPERSLICE_VERSION,
@@ -44,22 +45,27 @@ function superslice_api( $method, $path, $body = null, $form = null, $key = null
 		}
 		$status = (int) wp_remote_retrieve_response_code( $r );
 		$wait   = (int) wp_remote_retrieve_header( $r, 'retry-after' );
-		if ( 429 === $status && $attempt < 3 ) {
+		if ( 429 === $status && $attempt < 3 && ! $shopper ) {
 			sleep( max( 1, min( $wait, 5 ) ) );
 			continue;
 		}
 		break;
 	}
-	$text = wp_remote_retrieve_body( $r );
-	$json = json_decode( $text, true );
+	$json = json_decode( wp_remote_retrieve_body( $r ), true );
 	if ( $status >= 200 && $status < 300 ) {
-		return 204 === $status ? null : $json;
+		return 204 === $status || is_array( $json ) ? $json : superslice_api_error( 502, 'bad_response', 'the response is not a JSON object' );
 	}
 	if ( 401 === $status && $own ) {
 		superslice_mark_revoked();
 	}
 	$p = is_array( $json ) ? $json : array();
-	return superslice_api_error( $status, isset( $p['code'] ) ? $p['code'] : 'http_' . $status, isset( $p['title'] ) ? $p['title'] : $text, isset( $p['errors'] ) ? $p['errors'] : array(), $wait );
+	return superslice_api_error(
+		$status,
+		isset( $p['code'] ) && is_string( $p['code'] ) ? $p['code'] : 'http_' . $status,
+		isset( $p['title'] ) && is_string( $p['title'] ) ? $p['title'] : 'http_' . $status,
+		isset( $p['errors'] ) && is_array( $p['errors'] ) ? $p['errors'] : array(),
+		$wait
+	);
 }
 
 function superslice_api_error( $status, $code, $title, array $errors = array(), $retry_after = 0 ) {

@@ -57,19 +57,27 @@ function superslice_connected_callback() {
 	} elseif ( ! $code ) {
 		superslice_flash( 'error', $expired );
 	} else {
-		$r = superslice_api( 'POST', '/woocommerce/token', array( 'code' => $code, 'verifier' => $saved['verifier'], 'site' => home_url() ), null, '' );
+		$r   = superslice_api( 'POST', '/woocommerce/token', array( 'code' => $code, 'verifier' => $saved['verifier'], 'site' => home_url() ), null, '' );
+		$key = ! is_wp_error( $r ) && isset( $r['api_key'] ) && is_string( $r['api_key'] ) ? sanitize_text_field( $r['api_key'] ) : '';
 		if ( is_wp_error( $r ) ) {
 			superslice_flash( 'error', 400 === superslice_error_status( $r ) ? $expired : superslice_api_message( $r ) );
+		} elseif ( '' === $key ) {
+			superslice_flash( 'error', superslice_api_message( superslice_api_error( 502, 'bad_response', 'no api_key' ) ) );
 		} else {
+			$org = isset( $r['org'] ) && is_array( $r['org'] ) ? $r['org'] : array();
+			$org = array(
+				'id'   => isset( $org['id'] ) && is_scalar( $org['id'] ) ? sanitize_text_field( (string) $org['id'] ) : '',
+				'name' => isset( $org['name'] ) && is_scalar( $org['name'] ) ? sanitize_text_field( (string) $org['name'] ) : '',
+			);
 			$old = superslice_connection();
-			update_option( 'superslice_connection', array( 'api_key' => $r['api_key'], 'org' => $r['org'], 'connected_at' => time() ), false );
+			update_option( 'superslice_connection', array( 'api_key' => $key, 'org' => $org, 'connected_at' => time() ), false );
 			superslice_forget_cache();
-			if ( $old && $old['api_key'] !== $r['api_key'] ) {
+			if ( $old && $old['api_key'] !== $key ) {
 				// The old key would keep working for an organisation this shop no longer belongs to. Failing to revoke it changes nothing here.
 				if ( empty( $old['revoked'] ) ) {
 					superslice_api( 'DELETE', '/woocommerce/site', null, null, $old['api_key'] );
 				}
-				if ( isset( $old['org']['id'], $r['org']['id'] ) && $old['org']['id'] !== $r['org']['id'] ) {
+				if ( isset( $old['org']['id'] ) && $old['org']['id'] !== $org['id'] ) {
 					superslice_drop_own_profiles();
 				}
 			}

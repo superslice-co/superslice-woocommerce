@@ -122,9 +122,10 @@ function superslice_notice( $text, $type = 'error' ) {
 	echo '<div class="notice notice-' . esc_attr( $type ) . ' inline"><p>' . esc_html( $text ) . '</p></div>';
 }
 
-/** Where the copartner manages plan and billing: the organisation in the Superslice console. */
+/** Where the copartner manages plan and billing: the organisation in the Superslice console, never another host. */
 function superslice_console_url( $site = null ) {
-	return is_array( $site ) && ! empty( $site['console_url'] ) ? $site['console_url'] : SUPERSLICE_CONSOLE_URL;
+	$url = is_array( $site ) && isset( $site['console_url'] ) && is_string( $site['console_url'] ) ? $site['console_url'] : '';
+	return $url && wp_parse_url( $url, PHP_URL_HOST ) === wp_parse_url( SUPERSLICE_CONSOLE_URL, PHP_URL_HOST ) ? $url : SUPERSLICE_CONSOLE_URL;
 }
 
 function superslice_usage_card( $site, $with_plan_link = true ) {

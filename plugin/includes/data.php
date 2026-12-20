@@ -179,7 +179,7 @@ function superslice_quote_page_live( array $setup ) {
 /* ---------- Problems a shopper hit that the shop can fix, for Home ---------- */
 
 function superslice_note_problem( $message ) {
-	update_option( 'superslice_problem', array( 'message' => (string) $message, 'at' => time() ), false );
+	update_option( 'superslice_problem', array( 'message' => mb_substr( sanitize_text_field( (string) $message ), 0, 300 ), 'at' => time() ), false );
 }
 
 function superslice_clear_problem() {

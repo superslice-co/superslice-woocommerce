@@ -52,6 +52,8 @@ function superslice_offer() {
 	}
 	$offer = superslice_build_offer( $setup );
 	if ( is_wp_error( $offer ) ) {
+		// Remembered for a minute, so shoppers' pages don't each wait on Superslice while it can't answer.
+		set_transient( 'superslice_offer', array( 'saved' => $saved, 'offer' => null ), MINUTE_IN_SECONDS );
 		return null;
 	}
 	set_transient( 'superslice_offer', array( 'saved' => $saved, 'offer' => $offer ), 5 * MINUTE_IN_SECONDS );
@@ -425,8 +427,17 @@ function superslice_refresh_quote( $token ) {
  */
 function superslice_absorb( $token, array $quote, array $slice ) {
 	if ( 'succeeded' === $slice['status'] ) {
-		$price = isset( $slice['price'] ) ? $slice['price'] : null;
-		if ( ! $price || superslice_currency() !== $price['currency'] ) {
+		$price = isset( $slice['price'] ) && is_array( $slice['price'] ) ? $slice['price'] : null;
+		if ( $price ) {
+			// Amounts are added up and shown later, so they're stored as the whole numbers they should be.
+			$price['total_minor']              = isset( $price['total_minor'] ) ? (int) $price['total_minor'] : 0;
+			$price['minimum_adjustment_minor'] = isset( $price['minimum_adjustment_minor'] ) ? (int) $price['minimum_adjustment_minor'] : 0;
+			$price['lines']                    = isset( $price['lines'] ) && is_array( $price['lines'] ) ? $price['lines'] : array();
+			foreach ( $price['lines'] as $i => $l ) {
+				$price['lines'][ $i ]['amount_minor'] = isset( $l['amount_minor'] ) ? (int) $l['amount_minor'] : 0;
+			}
+		}
+		if ( ! $price || ! isset( $price['currency'] ) || superslice_currency() !== $price['currency'] ) {
 			$quote['status'] = 'failed';
 			$quote['error']  = 'unavailable';
 			superslice_note_problem( $price ? __( "Your prices are in another currency than your shop's, so quotes can't be priced. Save your prices again.", 'superslice' ) : __( 'Quotes came back without a price. Check your prices are switched on in the Superslice console.', 'superslice' ) );
@@ -445,7 +456,7 @@ function superslice_absorb( $token, array $quote, array $slice ) {
 		$quote['status'] = 'failed';
 		// The engine failing on every attempt is almost always the mesh; a real outage fails every file and alerts Superslice.
 		$quote['error']  = ! $code || 'engine_crashed' === $code || 0 === strpos( $code, 'model_' ) ? 'file_failed' : 'unavailable';
-		$quote['reason'] = isset( $slice['error']['message'] ) ? $slice['error']['message'] : '';
+		$quote['reason'] = isset( $slice['error']['message'] ) ? sanitize_text_field( (string) $slice['error']['message'] ) : '';
 		if ( 'unavailable' === $quote['error'] ) {
 			superslice_note_problem( $quote['reason'] );
 		}

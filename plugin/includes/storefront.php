@@ -641,23 +641,41 @@ add_filter( 'woocommerce_privacy_export_order_personal_data_prop', function ( $v
 	return implode( ', ', array_filter( $out ) );
 }, 10, 3 );
 
-// Erasing an order's personal data takes its 3D files and the shopper's notes with it. A file another order still
-// uses stays, and so does every file when the orders can't be read.
+// Erasing an order's personal data takes its 3D files, their names and the shopper's notes with it. A file another
+// order still uses stays, and so does every file when the orders can't be read.
 add_action( 'woocommerce_privacy_remove_order_personal_data', function ( $order ) {
-	$kept = array();
+	$kept  = array();
+	$names = array();
 	foreach ( $order->get_items() as $item ) {
 		if ( ! $item->get_meta( '_superslice_quote_id' ) ) {
 			continue;
 		}
 		$path = superslice_kept_path( $item->get_meta( '_superslice_file' ) );
 		if ( $path ) {
-			$kept[] = $path;
+			$kept[]  = $path;
+			$names[] = superslice_kept_name( $item->get_meta( '_superslice_file' ) );
+		}
+		// The file name is shown under its label in the checkout's language.
+		foreach ( array_unique( array( 'File', __( 'File', 'superslice' ) ) ) as $key ) {
+			$names[] = (string) $item->get_meta( $key );
+			$item->delete_meta_data( $key );
 		}
 		$item->delete_meta_data( '_superslice_file' );
 		foreach ( array_unique( array( '_superslice_note', 'Note', __( 'Note', 'superslice' ) ) ) as $key ) {
 			$item->delete_meta_data( $key );
 		}
 		$item->save();
+	}
+	// Setup fee and top-up lines are named after the file.
+	foreach ( $order->get_fees() as $fee ) {
+		$name = $fee->get_name();
+		foreach ( array_filter( array_unique( $names ) ) as $file ) {
+			$name = str_replace( $file, wp_privacy_anonymize_data( 'text' ), $name );
+		}
+		if ( $name !== $fee->get_name() ) {
+			$fee->set_name( $name );
+			$fee->save();
+		}
 	}
 	$used = $kept ? superslice_referenced_files() : array();
 	foreach ( $kept as $path ) {

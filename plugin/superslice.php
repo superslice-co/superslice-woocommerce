@@ -39,8 +39,12 @@ add_action( 'before_woocommerce_init', function () {
 } );
 
 register_activation_hook( __FILE__, 'superslice_install' );
-register_deactivation_hook( __FILE__, function () {
-	wp_clear_scheduled_hook( 'superslice_daily' );
+register_deactivation_hook( __FILE__, function ( $network_wide ) {
+	require_once SUPERSLICE_DIR . 'includes/cleanup.php';
+	superslice_on_sites( function () {
+		wp_clear_scheduled_hook( 'superslice_daily' );
+		superslice_hide_print_product();
+	}, $network_wide );
 } );
 
 add_action( 'plugins_loaded', 'superslice_boot' );

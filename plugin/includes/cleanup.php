@@ -1,6 +1,28 @@
 <?php
 // Shoppers' 3D files live in uploads/superslice. Orders keep theirs; every other file goes once its quote has expired.
+// Also what deactivation and uninstall share, since they run without the rest of the plugin.
 defined( 'ABSPATH' ) || exit;
+
+/** Runs $run on this site, or on every site of the network when $network is true. */
+function superslice_on_sites( callable $run, $network ) {
+	if ( ! is_multisite() || ! $network ) {
+		$run();
+		return;
+	}
+	foreach ( get_sites( array( 'fields' => 'ids', 'number' => 0 ) ) as $site ) {
+		switch_to_blog( $site );
+		$run();
+		restore_current_blog();
+	}
+}
+
+/** Takes the "3D print" product off the shop while the plugin is off; superslice_print_product_id publishes it again. */
+function superslice_hide_print_product() {
+	$id = (int) get_option( 'superslice_print_product' );
+	if ( $id && 'product' === get_post_type( $id ) && 'publish' === get_post_status( $id ) ) {
+		wp_update_post( array( 'ID' => $id, 'post_status' => 'private' ) );
+	}
+}
 
 /** Where shoppers' files are kept, or false when WordPress can't say. Uninstall loads this file without the plugin. */
 function superslice_files_dir() {

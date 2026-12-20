@@ -8,9 +8,13 @@ const SUPERSLICE_EXTENSIONS = array( 'stl', '3mf' );
 const SUPERSLICE_QUOTE_TTL  = WEEK_IN_SECONDS;
 const SUPERSLICE_UNITS      = array( 'mm' => 1, 'cm' => 10, 'in' => 25.4 );
 
-/** The largest file the API takes, or the server's own upload limit when that is lower. */
+/**
+ * The largest file the API takes, or the server's own upload limit when that is lower, or a quarter of PHP's memory
+ * limit, since a file is read and rebuilt in memory.
+ */
 function superslice_max_bytes() {
-	return (int) min( 95000000, wp_max_upload_size() );
+	$memory = wp_convert_hr_to_bytes( (string) ini_get( 'memory_limit' ) );
+	return (int) min( 95000000, wp_max_upload_size(), $memory > 0 ? $memory / 4 : PHP_INT_MAX );
 }
 
 /** What a shopper is told when something stops them. */
@@ -442,13 +446,14 @@ function superslice_absorb( $token, array $quote, array $slice ) {
 			$quote['error']  = 'unavailable';
 			superslice_note_problem( $price ? __( "Your prices are in another currency than your shop's, so quotes can't be priced. Save your prices again.", 'superslice' ) : __( 'Quotes came back without a price. Check your prices are switched on in the Superslice console.', 'superslice' ) );
 		} else {
-			$quote['status']   = 'priced';
-			$quote['currency'] = $price['currency'];
-			$quote['price']    = $price;
-			$quote['total']    = superslice_from_minor( $price['total_minor'], $price['currency'] );
-			$quote['grams']    = round( (float) $slice['result']['filament_g'], 1 );
-			$quote['time']     = (int) $slice['result']['print_time_s'];
-			$quote['support']  = $slice['result']['support'];
+			$quote['status']    = 'priced';
+			$quote['priced_at'] = time();
+			$quote['currency']  = $price['currency'];
+			$quote['price']     = $price;
+			$quote['total']     = superslice_from_minor( $price['total_minor'], $price['currency'] );
+			$quote['grams']     = round( (float) $slice['result']['filament_g'], 1 );
+			$quote['time']      = (int) $slice['result']['print_time_s'];
+			$quote['support']   = $slice['result']['support'];
 			superslice_clear_problem();
 		}
 	} elseif ( 'failed' === $slice['status'] ) {
@@ -553,12 +558,14 @@ function superslice_allow( array $limits ) {
 	$taken = array();
 	$ok    = true;
 	foreach ( $limits as $bucket => $max ) {
-		// phpcs:disable WordPress.DB.DirectDatabaseQuery -- an atomic counter has no WordPress API
-		$wpdb->query( $wpdb->prepare( "INSERT INTO {$wpdb->prefix}superslice_limits (bucket, hour, n) VALUES (%s, %d, LAST_INSERT_ID(1)) ON DUPLICATE KEY UPDATE n = LAST_INSERT_ID(n + 1)", $bucket, $hour ) );
-		$n = (int) $wpdb->get_var( 'SELECT LAST_INSERT_ID()' );
-		// phpcs:enable
+		// The new count comes back as the insert id. A count that can't be taken lets nothing through.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- an atomic counter has no WordPress API
+		if ( false === $wpdb->query( $wpdb->prepare( "INSERT INTO {$wpdb->prefix}superslice_limits (bucket, hour, n) VALUES (%s, %d, LAST_INSERT_ID(1)) ON DUPLICATE KEY UPDATE n = LAST_INSERT_ID(n + 1)", $bucket, $hour ) ) ) {
+			$ok = false;
+			break;
+		}
 		$taken[] = $bucket;
-		if ( $n > $max ) {
+		if ( (int) $wpdb->insert_id > $max ) {
 			$ok = false;
 			break;
 		}

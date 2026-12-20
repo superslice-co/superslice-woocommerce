@@ -174,23 +174,28 @@ function superslice_site_quotes() {
 	return $out;
 }
 
-/** Orders of the last 30 days holding Superslice lines: slice id => { paid, total }. */
+/** Orders of the last 30 days holding Superslice lines: slice id => { paid, total }. Read 100 orders at a time. */
 function superslice_ordered_slices( $since ) {
 	$out = array();
-	foreach ( wc_get_orders( array( 'date_created' => '>' . $since, 'limit' => -1, 'type' => 'shop_order' ) ) as $order ) {
-		foreach ( $order->get_items( array( 'line_item', 'fee' ) ) as $item ) {
-			$id = $item->get_meta( '_superslice_slice_id' );
-			if ( ! $id ) {
-				continue;
+	for ( $page = 1; ; $page++ ) {
+		$orders = wc_get_orders( array( 'date_created' => '>' . $since, 'limit' => 100, 'paged' => $page, 'type' => 'shop_order' ) );
+		foreach ( $orders as $order ) {
+			foreach ( $order->get_items( array( 'line_item', 'fee' ) ) as $item ) {
+				$id = $item->get_meta( '_superslice_slice_id' );
+				if ( ! $id ) {
+					continue;
+				}
+				$paid       = $order->is_paid();
+				$out[ $id ] = array(
+					'paid'  => $paid || ! empty( $out[ $id ]['paid'] ),
+					'total' => ( isset( $out[ $id ]['total'] ) ? $out[ $id ]['total'] : 0 ) + ( $paid ? (float) $item->get_total() : 0 ),
+				);
 			}
-			$paid       = $order->is_paid();
-			$out[ $id ] = array(
-				'paid'  => $paid || ! empty( $out[ $id ]['paid'] ),
-				'total' => ( isset( $out[ $id ]['total'] ) ? $out[ $id ]['total'] : 0 ) + ( $paid ? (float) $item->get_total() : 0 ),
-			);
+		}
+		if ( count( $orders ) < 100 ) {
+			return $out;
 		}
 	}
-	return $out;
 }
 
 function superslice_quote_state( array $q ) {

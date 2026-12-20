@@ -397,7 +397,9 @@ add_action( 'wp_loaded', function () {
 		$pid = isset( $_POST['superslice_product'] ) ? absint( $_POST['superslice_product'] ) : 0;
 	}
 	$pid = $pid && 'publish' === get_post_status( $pid ) && superslice_is_quote_product( $pid ) ? $pid : superslice_print_product_id();
-	// The line keeps its own copy of the quote, so the price holds even if the stored quote is gone before checkout.
+	// The line keeps its own copy of the quote, so the price holds even if the stored quote is gone before checkout. A
+	// quote from 1.0.8 has no pricing time; it starts now, so the copy still expires.
+	$quote['priced_at'] = isset( $quote['priced_at'] ) ? $quote['priced_at'] : time();
 	$added = WC()->cart->add_to_cart( $pid, $qty, 0, array(), array( 'superslice' => array( 'id' => $id, 'note' => $note, 'quote' => $quote ), 'unique_key' => $id ) );
 	wp_safe_redirect( $added ? wc_get_cart_url() : $back );
 	exit;
@@ -445,7 +447,7 @@ add_action( 'woocommerce_cart_calculate_fees', function ( $cart ) {
 		$rates   = array();
 		if ( $taxable && wc_prices_include_tax() ) {
 			// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- WooCommerce's own filter, read as its cart does
-			$rates = apply_filters( 'woocommerce_adjust_non_base_location_prices', true ) ? WC_Tax::get_rates( $class, $cart->get_customer() ) : WC_Tax::get_base_tax_rates( $class );
+			$rates = apply_filters( 'woocommerce_adjust_non_base_location_prices', true ) ? WC_Tax::get_base_tax_rates( $product->get_tax_class( 'unfiltered' ) ) : WC_Tax::get_rates( $class, $cart->get_customer() );
 		}
 		$lines = superslice_order_lines( $quote['price'], $item['quantity'] );
 		$fees  = array(
@@ -688,7 +690,7 @@ add_action( 'woocommerce_privacy_remove_order_personal_data', function ( $order 
 add_action( 'admin_init', function () {
 	$text = array(
 		__( 'When a visitor asks for a 3D print quote, this site sends the 3D file, its file name, the print options they chose and the site address to Superslice (api.superslice.co), which prices it. Superslice keeps its copy as its privacy policy says: https://superslice.co/privacy', 'superslice' ),
-		__( "This site keeps a copy of each 3D file a visitor sends for a quote, rebuilt from the model's shapes alone, in the superslice folder of its uploads directory. A file that couldn't be priced is deleted at once, and one that no order uses about 8 days after it was priced. Files in orders stay with the order, also after the plugin is removed, and are deleted when the order's personal data is erased. The file name and any note the visitor writes for the shop are saved in the order.", 'superslice' ),
+		__( "This site keeps a copy of each 3D file a visitor sends for a quote, rebuilt from the model's shapes alone, in the superslice folder of its uploads directory. A file that couldn't be priced is deleted at once, and one that no order uses about 8 days after it was priced. Files in orders stay with the order, also after the plugin is removed. While the plugin is active, they are deleted when the order's personal data is erased. The file name and any note the visitor writes for the shop are saved in the order.", 'superslice' ),
 		__( "To limit how many quotes one visitor can ask for in an hour, this site keeps a hash of the visitor's IP address for about a day.", 'superslice' ),
 	);
 	wp_add_privacy_policy_content( 'Superslice', '<p>' . implode( '</p><p>', array_map( 'esc_html', $text ) ) . '</p>' );

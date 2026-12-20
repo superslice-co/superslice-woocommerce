@@ -24,7 +24,7 @@ function superslice_page_home() {
 	}
 	$setup   = superslice_setup();
 	$pricing = superslice_pricing();
-	$site    = superslice_site_record();
+	$site    = superslice_site();
 	$live    = superslice_has_placement( $setup );
 	superslice_page_start( 'Superslice' );
 
@@ -326,17 +326,8 @@ function superslice_page_quotes() {
 
 /* ---------- Plan & usage ---------- */
 
-/** The shop's site record, or a bad_response error when it lacks what Home and Plan & usage read from it. */
-function superslice_site_record() {
-	$site = superslice_site();
-	if ( is_wp_error( $site ) || ( isset( $site['usage']['used'], $site['usage']['resets_at'], $site['plan']['name'], $site['org']['name'] ) && array_key_exists( 'limit', $site['usage'] ) ) ) {
-		return $site;
-	}
-	return superslice_api_error( 502, 'bad_response', 'the site record lacks usage, plan or org' );
-}
-
 function superslice_page_plan() {
-	$site = superslice_site_record();
+	$site = superslice_site();
 	$conn = superslice_connection();
 	superslice_page_start( __( 'Plan & usage', 'superslice' ) );
 	superslice_usage_card( $site, false );

@@ -10,14 +10,12 @@ const SUPERSLICE_UNITS      = array( 'mm' => 1, 'cm' => 10, 'in' => 25.4 );
 
 /**
  * The largest file the API takes, or the server's own upload limit when that is lower, or a quarter of PHP's memory
- * limit, since a file is read and rebuilt in memory. The memory limit is the one the quoting request raises itself to
- * with wp_raise_memory_limit( 'superslice' ), so the box and the server agree on the size wherever this is asked.
+ * limit, since a file is read and rebuilt in memory. The limit is raised first, as far as the host lets it, and then
+ * read, so the box and the server agree on the size, also where the host locks it.
  */
 function superslice_max_bytes() {
-	$now    = wp_convert_hr_to_bytes( (string) ini_get( 'memory_limit' ) );
-	$wp     = wp_convert_hr_to_bytes( WP_MAX_MEMORY_LIMIT );
-	$own    = wp_convert_hr_to_bytes( apply_filters( 'superslice_memory_limit', WP_MAX_MEMORY_LIMIT ) );
-	$memory = -1 === $now || -1 === $own || ( -1 === $wp && $own <= $now ) ? -1 : max( $now, $wp, $own );
+	wp_raise_memory_limit( 'superslice' );
+	$memory = wp_convert_hr_to_bytes( (string) ini_get( 'memory_limit' ) );
 	return (int) min( 95000000, wp_max_upload_size(), $memory > 0 ? $memory / 4 : PHP_INT_MAX );
 }
 
@@ -328,9 +326,10 @@ function superslice_clean_stl( $bytes, $factor = 1 ) {
 	if ( ! $count ) {
 		return false;
 	}
-	// A count whose low bytes spell "<?" gets an empty triangle, which slicers drop, so the header can't open PHP code.
+	// A count whose low bytes spell "<?" gets one more triangle, so the header can't open PHP code: the first triangle's
+	// first corner three times over, which has no area and moves no edge of the model.
 	if ( 0x3F3C === ( $count & 0xFFFF ) ) {
-		$out .= str_repeat( "\0", 50 );
+		$out .= str_repeat( "\0", 12 ) . str_repeat( substr( $out, 96, 12 ), 3 ) . "\0\0";
 		++$count;
 	}
 	// Written in place: a copy of a file this size could pass the memory limit.

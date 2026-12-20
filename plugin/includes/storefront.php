@@ -409,7 +409,7 @@ add_action( 'woocommerce_checkout_create_order_line_item', function ( $order_ite
 /* ---------- The order: the shopper's file, for the shop ---------- */
 
 function superslice_file_url( $item_id ) {
-	return wp_nonce_url( add_query_arg( array( 'action' => 'superslice_file', 'item' => (int) $item_id ), admin_url( 'admin-post.php' ) ), 'superslice_file' );
+	return wp_nonce_url( add_query_arg( array( 'action' => 'superslice_file', 'item' => (int) $item_id ), admin_url( 'admin-post.php' ) ), 'superslice_file_' . (int) $item_id );
 }
 
 add_filter( 'woocommerce_hidden_order_itemmeta', function ( $keys ) {
@@ -425,8 +425,8 @@ add_action( 'woocommerce_after_order_itemmeta', function ( $item_id, $item ) {
 
 // Logged-out requests never reach this: admin-post.php refuses them, since there is no nopriv handler.
 add_action( 'admin_post_superslice_file', function () {
-	check_admin_referer( 'superslice_file' );
-	$item_id = isset( $_GET['item'] ) ? absint( $_GET['item'] ) : 0;
+	$item_id = isset( $_GET['item'] ) ? absint( $_GET['item'] ) : 0; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- the nonce, made for this item, is checked on the next line
+	check_admin_referer( 'superslice_file_' . $item_id );
 	if ( ! current_user_can( SUPERSLICE_CAP ) && ! current_user_can( 'edit_shop_orders' ) ) {
 		wp_die( esc_html__( 'You are not allowed to download this file.', 'superslice' ), 403 );
 	}
@@ -438,9 +438,14 @@ add_action( 'admin_post_superslice_file', function () {
 		wp_die( esc_html__( 'This file is no longer on the server.', 'superslice' ), 404 );
 	}
 	$name = superslice_kept_name( $path );
+	// Anything another plugin printed would end up inside the file.
+	while ( ob_get_level() ) {
+		ob_end_clean();
+	}
 	nocache_headers();
 	header( 'Content-Type: application/octet-stream' );
-	header( 'Content-Disposition: attachment; filename="' . str_replace( '"', '', $name ) . '"' );
+	header( 'X-Content-Type-Options: nosniff' );
+	header( 'Content-Disposition: attachment; filename="' . str_replace( '"', '', $name ) . '"; filename*=UTF-8\'\'' . rawurlencode( $name ) );
 	header( 'Content-Length: ' . filesize( $path ) );
 	readfile( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- streams the file to the browser without loading it into memory
 	exit;
@@ -464,3 +469,33 @@ add_action( 'woocommerce_email_after_order_table', function ( $order, $sent_to_a
 	}
 	printf( '<p><strong>%s</strong> %s<br><a href="%s">%s</a></p>', esc_html__( '3D files:', 'superslice' ), esc_html( implode( ', ', $files ) ), esc_url( $url ), esc_html__( 'Download them from the order', 'superslice' ) );
 }, 10, 3 );
+
+/* ---------- Privacy ---------- */
+
+// Erasing an order's personal data takes its 3D files and the shopper's notes with it.
+add_action( 'woocommerce_privacy_remove_order_personal_data', function ( $order ) {
+	foreach ( $order->get_items() as $item ) {
+		if ( ! $item->get_meta( '_superslice_quote_id' ) ) {
+			continue;
+		}
+		$kept = superslice_kept_path( $item->get_meta( '_superslice_file' ) );
+		if ( $kept ) {
+			wp_delete_file( $kept );
+		}
+		$item->delete_meta_data( '_superslice_file' );
+		// The note is stored under its label, in the language of whoever checked out.
+		foreach ( array_unique( array( 'Note', __( 'Note', 'superslice' ) ) ) as $key ) {
+			$item->delete_meta_data( $key );
+		}
+		$item->save();
+	}
+} );
+
+add_action( 'admin_init', function () {
+	$text = array(
+		__( 'When a visitor asks for a 3D print quote, this site sends the 3D file, its file name, the print options they chose and the site address to Superslice (api.superslice.co), which prices it. Superslice keeps its copy as its privacy policy says: https://superslice.co/privacy', 'superslice' ),
+		__( "This site keeps a copy of every file sent for a quote in wp-content/uploads/superslice. A file that couldn't be priced is deleted at once, and one no order uses about 8 days after it was priced. Files in orders stay with the order, also after the Superslice plugin is removed.", 'superslice' ),
+		__( "To limit how many quotes one visitor can ask for in an hour, this site keeps a hash of the visitor's IP address for about a day.", 'superslice' ),
+	);
+	wp_add_privacy_policy_content( 'Superslice', '<p>' . implode( '</p><p>', array_map( 'esc_html', $text ) ) . '</p>' );
+} );

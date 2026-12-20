@@ -30,14 +30,18 @@ function superslice_files_dir() {
 	return $uploads['error'] ? false : trailingslashit( $uploads['basedir'] ) . 'superslice';
 }
 
-/** File names that order items still point at (before 1.0.8, full paths). Order items sit in one table whether orders use HPOS or posts. */
+/**
+ * File names that order items still point at (before 1.0.8, full paths), as keys. Null when the query failed, such as
+ * when WooCommerce's tables are gone, since an empty list would let every order's file be deleted. Order items sit in
+ * one table whether orders use HPOS or posts.
+ */
 function superslice_referenced_files() {
 	global $wpdb;
 	$paths = $wpdb->get_col( $wpdb->prepare( "SELECT meta_value FROM {$wpdb->prefix}woocommerce_order_itemmeta WHERE meta_key = %s AND meta_value <> ''", '_superslice_file' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- order item meta of every order, which WooCommerce has no query for
-	return array_flip( array_map( 'basename', $paths ) );
+	return '' === $wpdb->last_error ? array_flip( array_map( 'basename', $paths ) ) : null;
 }
 
-/** Deletes kept files last touched over $max_age seconds ago that no order uses. Returns how many files remain. */
+/** Deletes kept files last touched over $max_age seconds ago that no order uses, or none when that can't be told. Returns how many files remain. */
 function superslice_delete_files( $max_age ) {
 	$dir = superslice_files_dir();
 	if ( ! $dir || ! is_dir( $dir ) ) {
@@ -50,7 +54,7 @@ function superslice_delete_files( $max_age ) {
 		if ( 'index.html' === basename( $path ) || ! is_file( $path ) ) {
 			continue;
 		}
-		if ( isset( $used[ basename( $path ) ] ) || filemtime( $path ) > $cutoff ) {
+		if ( null === $used || isset( $used[ basename( $path ) ] ) || filemtime( $path ) > $cutoff ) {
 			++$left;
 		} else {
 			wp_delete_file( $path );

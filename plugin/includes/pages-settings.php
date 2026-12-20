@@ -383,8 +383,8 @@ function superslice_test_quote( array $setup ) {
 	$quote = $token ? superslice_refresh_quote( $token ) : null;
 	if ( $quote && 'pricing' === $quote['status'] ) {
 		printf(
-			'<div class="superslice-result" data-superslice-poll="%s"><p><span class="spinner is-active"></span>%s</p></div>',
-			esc_url( rest_url( 'superslice/v1/quote/' . $token ) ), esc_html__( 'Working out the price…', 'superslice' )
+			'<div class="superslice-result" data-superslice-poll="%s" data-nonce="%s"><p><span class="spinner is-active"></span>%s</p></div>',
+			esc_url( rest_url( 'superslice/v1/quote/' . $token ) ), esc_attr( wp_create_nonce( 'wp_rest' ) ), esc_html__( 'Working out the price…', 'superslice' )
 		);
 	} elseif ( $quote && 'priced' === $quote['status'] ) {
 		$specs = wp_list_pluck( array_slice( superslice_quote_specs( $quote ), 0, 2 ), 1 );

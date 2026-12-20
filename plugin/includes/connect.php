@@ -87,16 +87,18 @@ function superslice_connected_callback() {
 	exit;
 }
 
-/** Revokes the site's key at Superslice, then forgets it. The setup stays, so connecting again picks up where it was. */
+/**
+ * Revokes the site's key at Superslice, then forgets it, even when Superslice can't be reached, so a shop can always
+ * disconnect. The setup stays, so connecting again picks up where it was.
+ */
 function superslice_do_disconnect() {
-	if ( superslice_connected() ) {
-		$r = superslice_api( 'DELETE', '/woocommerce/site' );
-		if ( is_wp_error( $r ) && ! in_array( superslice_error_status( $r ), array( 401, 404 ), true ) ) {
-			return array( 'to' => superslice_url( 'superslice-plan' ), 'flash' => array( 'error', superslice_api_message( $r ) ) );
-		}
-	}
+	$r = superslice_connected() ? superslice_api( 'DELETE', '/woocommerce/site' ) : null;
 	delete_option( 'superslice_connection' );
 	superslice_forget_cache();
+	// 401 and 404: the key or the site is already gone at Superslice.
+	if ( is_wp_error( $r ) && ! in_array( superslice_error_status( $r ), array( 401, 404 ), true ) ) {
+		return array( 'to' => superslice_url(), 'flash' => array( 'error', __( "Disconnected, but Superslice couldn't release this shop's key. Revoke it in the Superslice console under API keys.", 'superslice' ) ) );
+	}
 	return array( 'to' => superslice_url() );
 }
 

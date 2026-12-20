@@ -9,10 +9,10 @@ const SUPERSLICE_CATALOGUE_TTL = HOUR_IN_SECONDS;
  * { status, code, title, errors, retry_after }. Status 0 means Superslice couldn't be reached.
  *
  * $form sends multipart instead of JSON: field => string, or field => array( filename, bytes ).
- * A 429 is retried after the wait the API asks for, a few times, except on reads for shoppers' pages, which can't wait.
+ * A 429 is retried after the wait the API asks for, a few times, except on shoppers' requests, which can't wait.
  */
 function superslice_api( $method, $path, $body = null, $form = null, $key = null ) {
-	$shopper = 'GET' === $method && ! is_admin();
+	$shopper = ! is_admin();
 	$own     = null === $key;
 	$key = $own ? superslice_api_key() : $key;
 	if ( ! $key && $own ) {
@@ -175,7 +175,15 @@ function superslice_mark_revoked() {
 
 /** The shop's site record: { org, plan, usage: { used, limit, resets_at }, console_url }, or a WP_Error. */
 function superslice_site() {
-	return superslice_get( '/woocommerce/site' );
+	$s = superslice_get( '/woocommerce/site' );
+	if ( is_wp_error( $s ) ) {
+		return $s;
+	}
+	$u  = isset( $s['usage'] ) && is_array( $s['usage'] ) ? $s['usage'] : array();
+	$ok = isset( $u['used'], $u['resets_at'], $s['plan']['name'], $s['org']['name'] ) && array_key_exists( 'limit', $u )
+		&& is_numeric( $u['used'] ) && ( null === $u['limit'] || is_numeric( $u['limit'] ) ) && is_string( $u['resets_at'] )
+		&& is_scalar( $s['plan']['name'] ) && is_scalar( $s['org']['name'] );
+	return $ok ? $s : superslice_api_error( 502, 'bad_response', 'the site record is missing fields' );
 }
 
 /** This shop's host with its port, as the API names the site and slices record it in metadata.site. */

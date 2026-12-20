@@ -10,10 +10,13 @@ superslice_on_sites( function () {
 	$connection = get_option( 'superslice_connection' );
 	if ( is_array( $connection ) && ! empty( $connection['api_key'] ) ) {
 		// Release the key so the shop no longer shows as connected in the Superslice console.
-		wp_remote_request( ( defined( 'SUPERSLICE_API_URL' ) ? SUPERSLICE_API_URL : 'https://api.superslice.co' ) . '/woocommerce/site', array(
+		wp_remote_request( untrailingslashit( defined( 'SUPERSLICE_API_URL' ) ? SUPERSLICE_API_URL : 'https://api.superslice.co' ) . '/woocommerce/site', array(
 			'method'  => 'DELETE',
-			'timeout' => 5,
-			'headers' => array( 'Authorization' => 'Bearer ' . $connection['api_key'] ),
+			'timeout' => 3,
+			'headers' => array(
+				'Authorization' => 'Bearer ' . $connection['api_key'],
+				'User-Agent'    => 'Superslice-WooCommerce/' . get_option( 'superslice_version' ),
+			),
 		) );
 	}
 

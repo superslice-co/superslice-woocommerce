@@ -49,7 +49,7 @@ register_deactivation_hook( __FILE__, function ( $network_wide ) {
 
 add_action( 'plugins_loaded', 'superslice_boot' );
 
-/** Creates the rate-limit table and the daily job; runs on activation and whenever the plugin's version changes. */
+/** Creates the rate-limit table and the daily job; runs on activation, whenever the plugin's version changes, and when the job is missing. */
 function superslice_install() {
 	global $wpdb;
 	require_once ABSPATH . 'wp-admin/includes/upgrade.php';
@@ -62,6 +62,11 @@ function superslice_install() {
 	if ( ! wp_next_scheduled( 'superslice_daily' ) ) {
 		wp_schedule_event( time() + HOUR_IN_SECONDS, 'daily', 'superslice_daily' );
 	}
+	// 1.0.8 made the "3D print" product without the tag that tells the cart it sells only quoted prices.
+	$print = (int) get_option( 'superslice_print_product' );
+	if ( $print && 'product' === get_post_type( $print ) && 'yes' !== get_post_meta( $print, '_superslice_print', true ) ) {
+		update_post_meta( $print, '_superslice_print', 'yes' );
+	}
 	update_option( 'superslice_version', SUPERSLICE_VERSION, true );
 }
 
@@ -70,8 +75,9 @@ function superslice_boot() {
 		add_action( 'admin_notices', 'superslice_missing_woocommerce_notice' );
 		return;
 	}
+	// A network deactivation clears the daily job on every site, but activating again runs the install on one site only.
 	add_action( 'init', function () {
-		if ( get_option( 'superslice_version' ) !== SUPERSLICE_VERSION ) {
+		if ( get_option( 'superslice_version' ) !== SUPERSLICE_VERSION || ! wp_next_scheduled( 'superslice_daily' ) ) {
 			superslice_install();
 		}
 	} );

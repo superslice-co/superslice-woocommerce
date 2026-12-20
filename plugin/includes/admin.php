@@ -101,13 +101,14 @@ function superslice_card_end() {
 }
 
 // Every form posts to admin-post.php with a nonce for its own action; the action name picks the handler in actions.php.
+// The action is in the address, so a post too big for PHP, which arrives with no fields, still reaches superslice_dispatch.
 function superslice_form( $do, $extra = array(), $attrs = array() ) {
-	echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"';
+	echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php?action=superslice' ) ) . '"';
 	foreach ( $attrs as $k => $v ) {
 		echo ' ' . esc_attr( $k ) . '="' . esc_attr( $v ) . '"';
 	}
 	echo '>';
-	echo '<input type="hidden" name="action" value="superslice"><input type="hidden" name="do" value="' . esc_attr( $do ) . '">';
+	echo '<input type="hidden" name="do" value="' . esc_attr( $do ) . '">';
 	foreach ( $extra as $k => $v ) {
 		echo '<input type="hidden" name="' . esc_attr( $k ) . '" value="' . esc_attr( $v ) . '">';
 	}

@@ -5,8 +5,17 @@ defined( 'ABSPATH' ) || exit;
 
 add_action( 'admin_post_superslice', 'superslice_dispatch' );
 function superslice_dispatch() {
+	// PHP drops every field of a post over post_max_size, the nonce too, so the form can only be sent back with a reason.
+	if ( ! $_POST && isset( $_SERVER['CONTENT_LENGTH'] ) && (int) $_SERVER['CONTENT_LENGTH'] > 0 ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing -- nothing is read or changed; this only says why
+		$from = wp_get_referer();
+		$from = $from ? $from : superslice_url( 'superslice-quote-box' );
+		superslice_flash( 'error', false !== strpos( $from, 'page=superslice-presets' ) ? superslice_preset_too_big() : superslice_shopper_error( 'too_big' ) );
+		wp_safe_redirect( $from );
+		exit;
+	}
 	$do = isset( $_POST['do'] ) ? sanitize_key( wp_unslash( $_POST['do'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- nonce checked on the next line
 	check_admin_referer( 'superslice_' . $do );
+	superslice_verified( true );
 	if ( ! current_user_can( SUPERSLICE_CAP ) ) {
 		wp_die( esc_html__( 'You are not allowed to do that.', 'superslice' ), 403 );
 	}
@@ -40,10 +49,17 @@ function superslice_dispatch() {
 	exit;
 }
 
+/** Whether superslice_dispatch has checked this request's nonce; true is passed only right after it has. */
+function superslice_verified( $now = false ) {
+	static $verified = false;
+	$verified = $verified || $now;
+	return $verified;
+}
+
 // Reads a field of the request that superslice_dispatch has already verified. Unslashed and sanitized, arrays too.
 function superslice_in( $key, $default = '' ) {
 	// phpcs:ignore WordPress.Security.NonceVerification.Missing -- the nonce is checked in superslice_dispatch
-	return isset( $_POST[ $key ] ) ? map_deep( wp_unslash( $_POST[ $key ] ), 'sanitize_text_field' ) : $default;
+	return superslice_verified() && isset( $_POST[ $key ] ) ? map_deep( wp_unslash( $_POST[ $key ] ), 'sanitize_text_field' ) : $default;
 }
 
 /** A field read as text: an array sent where one value belongs reads as ''. */
@@ -51,9 +67,9 @@ function superslice_text( $value ) {
 	return is_scalar( $value ) ? (string) $value : '';
 }
 
-/** An uploaded file of the verified request: { name, bytes }, null when none was sent, or an error code. */
+/** An uploaded file of the verified request: { name, tmp_name }, null when none was sent, or an error code. */
 function superslice_uploaded( $key, array $extensions, $max ) {
-	$f = isset( $_FILES[ $key ] ) ? $_FILES[ $key ] : null; // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- the nonce is checked in superslice_dispatch, the file field by field below
+	$f = superslice_verified() && isset( $_FILES[ $key ] ) ? $_FILES[ $key ] : null; // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- the nonce is checked in superslice_dispatch, the file field by field below
 	if ( ! $f || UPLOAD_ERR_NO_FILE === $f['error'] ) {
 		return null;
 	}
@@ -64,7 +80,7 @@ function superslice_uploaded( $key, array $extensions, $max ) {
 	if ( UPLOAD_ERR_OK !== $f['error'] || ! in_array( strtolower( pathinfo( $name, PATHINFO_EXTENSION ) ), $extensions, true ) || ! is_uploaded_file( $f['tmp_name'] ) ) {
 		return 'wrong_type';
 	}
-	return array( 'name' => $name, 'bytes' => file_get_contents( $f['tmp_name'] ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- reads the upload from PHP's temp folder
+	return array( 'name' => $name, 'tmp_name' => $f['tmp_name'] );
 }
 
 function superslice_is_number( $s ) {
@@ -126,6 +142,7 @@ function superslice_do_printers() {
 	$qualities = superslice_quality_labels( $setup, $own );
 	$style     = superslice_in( 'support_style' );
 	superslice_update_setup( array(
+		'review'         => false,
 		'choices'        => array(
 			'printer'  => ! empty( $pick['printer'] ) && $can['printer'],
 			'nozzle'   => ! empty( $pick['nozzle'] ) && $can['nozzle'],
@@ -205,9 +222,10 @@ function superslice_do_prices() {
 				$cases[] = $case;
 			}
 		}
+		$b       = isset( $l['basis'] ) ? superslice_text( $l['basis'] ) : '';
 		$lines[] = array(
 			'name'   => trim( isset( $l['name'] ) ? superslice_text( $l['name'] ) : '' ),
-			'basis'  => isset( $l['basis'] ) && isset( $basis[ $l['basis'] ] ) ? $l['basis'] : 'order',
+			'basis'  => isset( $basis[ $b ] ) ? $b : 'order',
 			'amount' => trim( isset( $l['amount'] ) ? superslice_text( $l['amount'] ) : '' ),
 			'cases'  => $cases,
 		);
@@ -303,23 +321,33 @@ function superslice_do_test_quote() {
 	if ( ! $offer ) {
 		return $back + array( 'flash' => array( 'error', __( "Quotes can't be priced yet. Check your prices are set and your materials are picked.", 'superslice' ) ) );
 	}
+	// The file is read and rebuilt as a shopper's is in superslice_rest_quote, with the same memory, but nothing is kept.
+	wp_raise_memory_limit( 'superslice' );
 	$file = superslice_uploaded( 'file', SUPERSLICE_EXTENSIONS, superslice_max_bytes() );
 	if ( is_string( $file ) ) {
 		return $back + array( 'flash' => array( 'error', superslice_shopper_error( $file ) ) );
 	}
-	$file  = $file ? $file : array( 'name' => 'sample-box.stl', 'bytes' => superslice_box_stl() );
+	$name  = $file ? $file['name'] : 'sample-box.stl';
 	$field = function ( $k ) {
 		return superslice_text( superslice_in( $k ) );
 	};
-	$q = superslice_quote_from_fields( $setup, $offer, $field, $file['name'], 'woocommerce-admin-test' );
+	$q = superslice_quote_from_fields( $setup, $offer, $field, $name, 'woocommerce-admin-test' );
 	if ( null === $q['scale'] ) {
 		return $back + array( 'flash' => array( 'error', superslice_shopper_error( 'size_range' ) ) );
 	}
-	$bytes = 'stl' === strtolower( pathinfo( $file['name'], PATHINFO_EXTENSION ) ) ? superslice_clean_stl( $file['bytes'], $q['scale'] ) : $file['bytes'];
-	if ( false === $bytes ) {
-		return $back + array( 'flash' => array( 'error', superslice_shopper_error( 'wrong_type' ) ) );
+	// phpcs:disable WordPress.WP.AlternativeFunctions -- reads the upload from PHP's temp folder
+	if ( 'stl' === strtolower( pathinfo( $name, PATHINFO_EXTENSION ) ) ) {
+		$bytes = superslice_clean_stl( $file ? file_get_contents( $file['tmp_name'] ) : superslice_box_stl(), $q['scale'] );
+	} else {
+		$bytes = superslice_clean_3mf( $file['tmp_name'] );
+		$bytes = is_string( $bytes ) && $q['picks']['from_file'] ? file_get_contents( $file['tmp_name'] ) : $bytes;
 	}
-	$quote = superslice_start_quote( $setup, $q['material'], $file['name'], $bytes, '', $q['metadata'], $q['picks'] );
+	// phpcs:enable WordPress.WP.AlternativeFunctions
+	if ( ! is_string( $bytes ) ) {
+		$code = is_wp_error( $bytes ) && 'wrong_type' !== $bytes->get_error_code() ? $bytes->get_error_code() : 'unreadable';
+		return $back + array( 'flash' => array( 'error', superslice_shopper_error( $code ) ) );
+	}
+	$quote = superslice_start_quote( $setup, $q['material'], $name, $bytes, '', $q['metadata'], $q['picks'] );
 	if ( is_wp_error( $quote ) ) {
 		return $back + array( 'flash' => array( 'error', 400 === superslice_error_status( $quote ) && 'slicer_off' !== superslice_error_code( $quote ) ? __( "Superslice couldn't price with this setup. Check your printers and materials, then try again.", 'superslice' ) : superslice_api_message( $quote ) ) );
 	}
@@ -359,13 +387,23 @@ function superslice_do_dismiss_guide() {
 const SUPERSLICE_PRESET_BYTES = 1000000;
 const SUPERSLICE_PRESET_FILES = array( 'json', 'ini', 'zip', 'bbscfg', 'bbsflmt', 'elegoo_printer', 'elegoo_filament', 'orca_printer', 'orca_filament' );
 
+function superslice_preset_too_big() {
+	return __( 'That file is over 1 MB. Export just the profiles you need and try again.', 'superslice' );
+}
+
 function superslice_do_add_preset() {
 	$back = array( 'to' => superslice_url( 'superslice-presets' ) );
 	$file = superslice_uploaded( 'file', SUPERSLICE_PRESET_FILES, SUPERSLICE_PRESET_BYTES );
-	if ( ! is_array( $file ) ) {
-		return $back + array( 'flash' => array( 'error', 'too_big' === $file ? __( 'That file is over 1 MB. Export just the profiles you need and try again.', 'superslice' ) : __( 'Choose a profile file to upload.', 'superslice' ) ) );
+	if ( 'too_big' === $file ) {
+		return $back + array( 'flash' => array( 'error', superslice_preset_too_big() ) );
 	}
-	$form = array( 'file' => array( $file['name'], $file['bytes'] ) );
+	if ( 'wrong_type' === $file ) {
+		return $back + array( 'flash' => array( 'error', __( "That isn't a profile file. Upload the .json, .ini, .zip or bundle file your slicer exports.", 'superslice' ) ) );
+	}
+	if ( ! $file ) {
+		return $back + array( 'flash' => array( 'error', __( 'Choose a profile file to upload.', 'superslice' ) ) );
+	}
+	$form = array( 'file' => array( $file['name'], file_get_contents( $file['tmp_name'] ) ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- reads the upload from PHP's temp folder
 	// PrusaSlicer's .ini files name their slicer; every other file needs it picked.
 	if ( 'ini' !== strtolower( pathinfo( $file['name'], PATHINFO_EXTENSION ) ) ) {
 		$form['slicer'] = superslice_text( superslice_in( 'slicer' ) );
@@ -380,7 +418,7 @@ function superslice_do_add_preset() {
 		if ( 'plan_limit_reached' === $code ) {
 			$msg = __( "Your plan can't hold more profiles. Delete one, or change plan, then try again.", 'superslice' );
 		} elseif ( 413 === $status ) {
-			$msg = __( 'That file is over 1 MB. Export just the profiles you need and try again.', 'superslice' );
+			$msg = superslice_preset_too_big();
 		} elseif ( 409 === $status ) {
 			$msg = __( 'You already have a profile with that name. Delete the old one first, or rename it in your slicer.', 'superslice' );
 		} elseif ( 400 === $status ) {

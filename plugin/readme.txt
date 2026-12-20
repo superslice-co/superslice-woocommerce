@@ -31,7 +31,7 @@ What is sent, and when:
 * When you click Connect: your browser goes to the Superslice console at app.superslice.co with your site address, your site title, the WordPress admin address to come back to, and one-time codes that tie the two steps together. You sign in there, and the console sends your browser back to your WordPress admin. The plugin then sends your site address and the one-time codes to the API, and gets a key for your shop.
 * When you disconnect, uninstall the plugin, or connect to another Superslice organisation: a request telling Superslice to forget the old connection.
 * When a page with the quote box is shown (cached for a few minutes): requests for your prices, slicer profiles and the printers and materials Superslice supports. Nothing about the visitor is sent.
-* When a shopper or you ask for a quote: the uploaded 3D file and its file name, the print choices (material, colour, printer, nozzle size, build plate, quality, infill, supports and size) and your site address. A 3MF file is sent as it was uploaded, so anything the 3D program saved inside it goes too. While the file is being sliced, the plugin checks with Superslice every few seconds until the price is ready.
+* When a shopper or you ask for a quote: the 3D file and its file name, the print choices (material, colour, printer, nozzle size, build plate, quality, infill, supports and size) and your site address. A shopper's file is sent as the shop keeps it, rebuilt from the model's shapes alone. A 3MF file is sent as it was uploaded, with anything the 3D program saved inside it, only when the "3MF files" setting is "Use the settings saved in the file", and when you upload one for a test quote. While the file is being sliced, the plugin checks with Superslice every few seconds until the price is ready.
 * When you change your setup: your prices, and any slicer profiles you upload.
 * When you open the Superslice pages in WordPress: requests for your plan, usage, quotes and the printers and materials Superslice supports.
 
@@ -63,7 +63,7 @@ Every file sent for a quote is kept in wp-content/uploads/superslice, so you can
 
 A file that couldn't be priced is deleted at once. A file that no order uses is deleted about a week after it was priced. Files in orders stay, also after you remove the plugin, so you can still print them. When you erase a customer's personal data from their orders, their files are deleted too.
 
-The kept file is rebuilt from the model's shapes before it is saved: an STL keeps only its triangles, and a 3MF keeps its objects and where they sit, but not its print settings, colours or thumbnails. Superslice keeps its copy as its Privacy Policy describes.
+The kept file is rebuilt from the model's shapes before it is saved: an STL keeps only its triangles, and a 3MF keeps its objects and where they sit, but not its print settings, colours or thumbnails. A 3MF's objects marked not to print are left out. A 3MF with modifier, negative or support parts is turned away, since its shapes alone would print differently. The shopper is asked to export it without them, or as STL. Superslice keeps its copy as its Privacy Policy describes.
 
 = Does the plugin store visitors' IP addresses? =
 

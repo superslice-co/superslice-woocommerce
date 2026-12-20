@@ -8,7 +8,7 @@ msgstr ""
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "MIME-Version: 1.0\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
-"POT-Creation-Date: 2026-12-20T17:57:17+00:00\n"
+"POT-Creation-Date: 2026-12-20T18:04:48+00:00\n"
 "Project-Id-Version: Superslice 1.0.8\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/superslice\n"
 "X-Domain: superslice\n"
@@ -437,7 +437,7 @@ msgstr ""
 #: includes/pages-settings.php:95
 #: includes/pages-settings.php:352
 #: includes/pages.php:116
-#: includes/quote.php:494
+#: includes/quote.php:495
 #: includes/storefront.php:57
 #: includes/wizard.php:188
 msgid "Printer"
@@ -495,7 +495,7 @@ msgstr ""
 #: includes/pages-settings.php:209
 #: includes/pages-settings.php:347
 #: includes/pages.php:113
-#: includes/quote.php:493
+#: includes/quote.php:494
 #: includes/storefront.php:56
 msgid "Colour"
 msgstr ""
@@ -526,7 +526,7 @@ msgstr ""
 #: includes/pages-settings.php:99
 #: includes/pages-settings.php:361
 #: includes/pages.php:118
-#: includes/quote.php:498
+#: includes/quote.php:499
 #: includes/storefront.php:61
 msgid "Build plate"
 msgstr ""
@@ -542,7 +542,7 @@ msgstr ""
 #: includes/pages-settings.php:106
 #: includes/pages-settings.php:369
 #: includes/pages.php:119
-#: includes/quote.php:496
+#: includes/quote.php:497
 #: includes/storefront.php:59
 msgid "Quality"
 msgstr ""
@@ -558,7 +558,7 @@ msgstr ""
 #: includes/pages-settings.php:107
 #: includes/pages-settings.php:372
 #: includes/pages.php:120
-#: includes/quote.php:497
+#: includes/quote.php:498
 #: includes/storefront.php:60
 msgid "Infill"
 msgstr ""
@@ -574,7 +574,7 @@ msgstr ""
 
 #: includes/pages-settings.php:120
 #: includes/pages.php:129
-#: includes/quote.php:510
+#: includes/quote.php:511
 msgid "Supports"
 msgstr ""
 
@@ -620,7 +620,7 @@ msgstr ""
 
 #: includes/pages-settings.php:131
 #: includes/pages.php:121
-#: includes/quote.php:499
+#: includes/quote.php:500
 #: includes/storefront.php:62
 msgid "Size"
 msgstr ""
@@ -824,7 +824,7 @@ msgid "New page"
 msgstr ""
 
 #: includes/pages-settings.php:306
-#: includes/quote.php:501
+#: includes/quote.php:502
 msgid "Settings"
 msgstr ""
 
@@ -859,14 +859,14 @@ msgstr ""
 #: includes/pages-settings.php:339
 #: includes/pages.php:111
 #: includes/pages.php:291
-#: includes/quote.php:492
+#: includes/quote.php:493
 #: includes/storefront.php:55
 #: includes/wizard.php:347
 msgid "Material"
 msgstr ""
 
 #: includes/pages-settings.php:355
-#: includes/quote.php:495
+#: includes/quote.php:496
 #: includes/storefront.php:58
 msgid "Nozzle"
 msgstr ""
@@ -1464,57 +1464,61 @@ msgid "This 3MF has modifier or negative parts. Export the model without them, o
 msgstr ""
 
 #: includes/quote.php:35
-msgid "Quote not found. Reload the page and try again."
+msgid "This 3MF prints in more than one colour, which we can't price yet. Export it in one colour, or as STL, and try again."
 msgstr ""
 
 #: includes/quote.php:36
+msgid "Quote not found. Reload the page and try again."
+msgstr ""
+
+#: includes/quote.php:37
 msgid "This price has expired. Upload your file again for a fresh price."
 msgstr ""
 
-#: includes/quote.php:232
+#: includes/quote.php:233
 msgid "Yes"
 msgstr ""
 
-#: includes/quote.php:232
-#: includes/quote.php:482
+#: includes/quote.php:233
+#: includes/quote.php:483
 msgid "No"
 msgstr ""
 
-#: includes/quote.php:238
+#: includes/quote.php:239
 msgid "From the file"
 msgstr ""
 
-#: includes/quote.php:246
+#: includes/quote.php:247
 msgid "File in inches"
 msgstr ""
 
-#: includes/quote.php:246
+#: includes/quote.php:247
 msgid "File in centimetres"
 msgstr ""
 
-#: includes/quote.php:448
+#: includes/quote.php:449
 msgid "Your prices are in another currency than your shop's, so quotes can't be priced. Save your prices again."
 msgstr ""
 
-#: includes/quote.php:448
+#: includes/quote.php:449
 msgid "Quotes came back without a price. Check your prices are switched on in the Superslice console."
 msgstr ""
 
 #. translators: %d: grams
-#: includes/quote.php:485
+#: includes/quote.php:486
 #, php-format
 msgid "Yes, about %d g"
 msgstr ""
 
-#: includes/quote.php:485
+#: includes/quote.php:486
 msgid "Not needed"
 msgstr ""
 
-#: includes/quote.php:500
+#: includes/quote.php:501
 msgid "Units"
 msgstr ""
 
-#: includes/quote.php:1161
+#: includes/quote.php:1168
 msgid "You've used every quote in your plan this month, so shoppers can't get prices."
 msgstr ""
 

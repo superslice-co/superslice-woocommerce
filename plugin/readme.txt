@@ -63,7 +63,7 @@ Every file sent for a quote is kept in wp-content/uploads/superslice, so you can
 
 A file that couldn't be priced is deleted at once. A file that no order uses is deleted about a week after it was priced. Files in orders stay, also after you remove the plugin, so you can still print them. When you erase a customer's personal data from their orders, their files are deleted too.
 
-The kept file is rebuilt from the model's shapes before it is saved: an STL keeps only its triangles, and a 3MF keeps its objects and where they sit, but not its print settings, colours or thumbnails. A 3MF's objects marked not to print are left out. A 3MF with modifier, negative or support parts is turned away, since its shapes alone would print differently. The shopper is asked to export it without them, or as STL. Superslice keeps its copy as its Privacy Policy describes.
+The kept file is rebuilt from the model's shapes before it is saved: an STL keeps only its triangles, and a 3MF keeps its objects and where they sit, but not its print settings, colours or thumbnails. A 3MF's objects marked not to print are left out. A 3MF with modifier, negative or support parts is turned away, since its shapes alone would print differently, and so is one that prints in more than one colour. The shopper is asked to export it without them, or as STL. Superslice keeps its copy as its Privacy Policy describes.
 
 = Does the plugin store visitors' IP addresses? =
 

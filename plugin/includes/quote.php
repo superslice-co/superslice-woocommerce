@@ -32,6 +32,7 @@ function superslice_shopper_error( $code ) {
 		'unavailable' => __( "Instant quotes aren't available right now. Please contact the shop for a price.", 'superslice' ),
 		'file_failed' => __( "We couldn't price this file. It may be broken or too big for the printer. Try another file.", 'superslice' ),
 		'3mf_parts'   => __( 'This 3MF has modifier or negative parts. Export the model without them, or as STL, and try again.', 'superslice' ),
+		'3mf_colours' => __( 'This 3MF prints in more than one colour, which we can\'t price yet. Export it in one colour, or as STL, and try again.', 'superslice' ),
 		'not_found'   => __( 'Quote not found. Reload the page and try again.', 'superslice' ),
 		'expired'     => __( 'This price has expired. Upload your file again for a fresh price.', 'superslice' ),
 	);
@@ -721,9 +722,9 @@ function superslice_clean_3mf( $path ) {
 		return false !== $sizes[ $part ] && $bytes >= 0 && superslice_3mf_read( $path, $part, $visit, $nodes );
 	};
 	$shape  = superslice_3mf_shape( $zip, $read );
-	$plain  = $shape ? superslice_3mf_plain( $shape['settings'], $read ) : null;
-	$result = new WP_Error( false === $plain ? '3mf_parts' : 'wrong_type' );
-	if ( $plain && $model && $out && superslice_3mf_write( $read, $shape, $model ) ) {
+	$plain  = $shape ? ( $shape['painted'] ? '3mf_colours' : superslice_3mf_plain( $shape['settings'], $read ) ) : null;
+	$result = new WP_Error( is_string( $plain ) ? $plain : 'wrong_type' );
+	if ( true === $plain && $model && $out && superslice_3mf_write( $read, $shape, $model ) ) {
 		// Deflate level 1 first: about 20% bigger than level 9 and 16 times faster, and the shopper waits for it. Deflated
 		// numbers can by chance spell code or a second zip end record, which no real mesh holds, so a rebuild that does, or
 		// that is too big, is packed again at level 6 and then stored.
@@ -867,6 +868,7 @@ function superslice_3mf_shape( ZipArchive $zip, callable $read ) {
 	$objects = array();
 	$items   = array();
 	$shapes  = 0;
+	$painted = false;
 	for ( $i = 0; $root && isset( $parts[ $i ] ); $i++ ) {
 		$part    = $parts[ $i ];
 		$current = null;
@@ -880,7 +882,7 @@ function superslice_3mf_shape( ZipArchive $zip, callable $read ) {
 			}
 			return array( $to . '#' . (int) $id, $transform );
 		};
-		$ok = $read( $part, function ( XMLReader $r, $end ) use ( $part, $root, $ref, &$current, &$objects, &$items, &$unit, &$shapes ) {
+		$ok = $read( $part, function ( XMLReader $r, $end ) use ( $part, $root, $ref, &$current, &$objects, &$items, &$unit, &$shapes, &$painted ) {
 			$core = SUPERSLICE_3MF_CORE === $r->namespaceURI;
 			// Slicers match element names as written: a core element under a prefix, or a core name in another namespace,
 			// reads as something else there than here.
@@ -941,6 +943,10 @@ function superslice_3mf_shape( ZipArchive $zip, callable $read ) {
 					return false;
 				}
 				$items[] = $c;
+			} elseif ( 'triangle' === $name && ! $painted ) {
+				// How Bambu Studio and OrcaSlicer, then PrusaSlicer, paint a face's filament; "4" is the first. Superslice turns
+				// away files that need more than one filament, and the rebuild would leave the paint out.
+				$painted = ! in_array( $r->getAttribute( 'paint_color' ), array( null, '', '4' ), true ) || ! in_array( $r->getAttribute( 'slic3rpe:mmu_segmentation' ), array( null, '', '4' ), true );
 			}
 			return true;
 		} );
@@ -984,33 +990,34 @@ function superslice_3mf_shape( ZipArchive $zip, callable $read ) {
 			$ids[ $key ] = count( $ids ) + 1;
 		}
 	}
-	return array( 'unit' => $unit, 'objects' => $objects, 'items' => $items, 'ids' => $ids, 'settings' => $settings );
+	return array( 'unit' => $unit, 'objects' => $objects, 'items' => $items, 'ids' => $ids, 'settings' => $settings, 'painted' => $painted );
 }
 
 /**
- * Whether the slicer settings parts of a 3MF mark every part of every object as one that prints as itself. A modifier,
- * negative volume, or support blocker or enforcer prints differently or not at all, which a rebuild can't tell from the
- * rest, so the file is turned away. Only Bambu Studio and OrcaSlicer's part subtype and PrusaSlicer's volume type are
- * read, and only compared, never kept. Null when a settings part can't be read.
+ * True when the slicer settings parts of a 3MF mark every part of every object as one that prints as itself, in the
+ * first filament. A modifier, negative volume, or support blocker or enforcer prints differently or not at all, which a
+ * rebuild can't tell from the rest: '3mf_parts'. An object or part set to filament 2 or up needs more than one filament,
+ * which Superslice turns away: '3mf_colours'. Only Bambu Studio and OrcaSlicer's part subtype and PrusaSlicer's volume
+ * type, and both one's filament, are read, and only compared, never kept. Null when a settings part can't be read.
  */
 function superslice_3mf_plain( array $settings, callable $read ) {
-	$plain = true;
-	$visit = function ( XMLReader $r, $end ) use ( &$plain ) {
-		$name = $r->localName;
-		$key  = 'metadata' === $name ? $r->getAttribute( 'key' ) : null;
-		if ( $end || ( 'part' !== $name && 'volume_type' !== $key && 'modifier' !== $key ) ) {
+	$why   = true;
+	$visit = function ( XMLReader $r, $end ) use ( &$why ) {
+		if ( $end ) {
 			return true;
 		}
-		if ( 'part' === $name ) {
-			$plain = in_array( $r->getAttribute( 'subtype' ), array( null, 'normal_part' ), true );
-		} else {
-			$plain = 'volume_type' === $key ? 'ModelPart' === $r->getAttribute( 'value' ) : '1' !== $r->getAttribute( 'value' );
+		$key   = 'metadata' === $r->localName ? $r->getAttribute( 'key' ) : null;
+		$value = $r->getAttribute( 'value' );
+		if ( ( 'part' === $r->localName && ! in_array( $r->getAttribute( 'subtype' ), array( null, 'normal_part' ), true ) ) || ( 'volume_type' === $key && 'ModelPart' !== $value ) || ( 'modifier' === $key && '1' === $value ) ) {
+			$why = '3mf_parts';
+		} elseif ( 'extruder' === $key && preg_match( '/^0*(?:[2-9]|[1-9]\d+)\z/', (string) $value ) ) {
+			$why = '3mf_colours';
 		}
-		return $plain;
+		return true === $why;
 	};
 	foreach ( $settings as $part ) {
 		if ( ! $read( $part, $visit ) ) {
-			return $plain ? null : false;
+			return true === $why ? null : $why;
 		}
 	}
 	return true;

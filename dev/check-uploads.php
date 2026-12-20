@@ -346,6 +346,15 @@ foreach ( array( 'modifier_part', 'negative_part', 'support_blocker', 'support_e
 }
 rebuilds( 'Bambu Studio normal parts', bambu( model( tet(), '' ), array( 'Metadata/model_settings.config' => $bambu_config( 'normal_part' ) ) ), array( 4, 4 ) );
 turned_away( 'a settings part that isn\'t XML', bambu( model( tet(), '' ), array( 'Metadata/model_settings.config' => '{"not": "xml"}' ) ) );
+$painted = function ( $attr ) {
+	return model( '<object id="1" type="model">' . mesh( TET_VERTS, '<triangle v1="0" v2="2" v3="1" ' . $attr . '/>' . substr( TET_TRIS, strlen( '<triangle v1="0" v2="2" v3="1"/>' ) ) ) . '</object>' );
+};
+turned_away( 'a Bambu Studio face painted filament 2', package( $painted( 'paint_color="8"' ) ), '3mf_colours' );
+turned_away( 'a PrusaSlicer face painted filament 2', package( $painted( 'xmlns:slic3rpe="http://schemas.slic3r.org/3mf/2017/06" slic3rpe:mmu_segmentation="8"' ) ), '3mf_colours' );
+rebuilds( 'faces painted the first filament', package( $painted( 'paint_color="4" xmlns:slic3rpe="http://schemas.slic3r.org/3mf/2017/06" slic3rpe:mmu_segmentation=""' ) ), array( 4, 4 ) );
+turned_away( 'a Bambu Studio part on filament 2', bambu( model( tet(), '' ), array( 'Metadata/model_settings.config' => '<?xml version="1.0" encoding="UTF-8"?><config><object id="2"><metadata key="extruder" value="1"/><part id="1" subtype="normal_part"><metadata key="extruder" value="02"/></part></object></config>' ) ), '3mf_colours' );
+turned_away( 'a PrusaSlicer volume on filament 3', package( model( tet() ), array( 'Metadata/Slic3r_PE_model.config' => $prusa( '<metadata type="volume" key="volume_type" value="ModelPart"/><metadata type="volume" key="extruder" value="3"/>' ) ) ), '3mf_colours' );
+rebuilds( 'a Bambu Studio part on filament 1', bambu( model( tet(), '' ), array( 'Metadata/model_settings.config' => '<?xml version="1.0" encoding="UTF-8"?><config><object id="2"><metadata key="extruder" value="1"/><part id="1" subtype="normal_part"/></object></config>' ) ), array( 4, 4 ) );
 
 $dup = patch( package( model( tet() ), array( '3D/3dmodel.modeX' => model( cube( 1 ) ) ) ), '3D/3dmodel.modeX', 46, 30, '3D/3dmodel.model' );
 turned_away( 'two parts named 3D/3dmodel.model', $dup );

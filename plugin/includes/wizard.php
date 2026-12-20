@@ -269,7 +269,7 @@ function superslice_step_materials( array $setup ) {
 		}
 		echo '</div>';
 	}
-	echo '<p class="description">' . esc_html( ( $first ? __( 'PLA and PETG are the most common. ', 'superslice' ) : '' ) . __( 'Shoppers pick one of these. Generic fits most brands. Rename them and add colours later.', 'superslice' ) ) . '</p>';
+	echo '<p class="description">' . esc_html( $first ? __( 'PLA and PETG are the most common. Shoppers pick one of these. Generic fits most brands. Rename them and add colours later.', 'superslice' ) : __( 'Shoppers pick one of these. Generic fits most brands. Rename them and add colours later.', 'superslice' ) ) . '</p>';
 }
 
 function superslice_save_materials( array $setup ) {

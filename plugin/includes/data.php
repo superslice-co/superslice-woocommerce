@@ -110,7 +110,7 @@ function superslice_money( $amount ) {
 function superslice_duration( $seconds ) {
 	$m = (int) round( $seconds / 60 );
 	/* translators: 1: hours, 2: minutes */
-	return $m >= 60 ? sprintf( __( '%1$d h %2$02d min', 'superslice' ), intdiv( $m, 60 ), $m % 60 ) : sprintf( __( '%d min', 'superslice' ), $m );
+	return $m >= 60 ? sprintf( __( '%1$d h %2$02d min', 'superslice' ), intdiv( $m, 60 ), $m % 60 ) : sprintf( /* translators: %d: minutes */ __( '%d min', 'superslice' ), $m );
 }
 
 /* ---------- What the setup offers ---------- */

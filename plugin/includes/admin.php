@@ -8,10 +8,10 @@ function superslice_pages() {
 	return array(
 		'superslice'           => array( __( 'Home', 'superslice' ), 'superslice_page_home' ),
 		'superslice-quotes'    => array( __( 'Quotes', 'superslice' ), 'superslice_page_quotes' ),
-		'superslice-printers'  => array( __( 'Printers &amp; materials', 'superslice' ), 'superslice_page_printers' ),
+		'superslice-printers'  => array( __( 'Printers & materials', 'superslice' ), 'superslice_page_printers' ),
 		'superslice-prices'    => array( __( 'Prices', 'superslice' ), 'superslice_page_prices' ),
 		'superslice-quote-box' => array( __( 'Quote box', 'superslice' ), 'superslice_page_quote_box' ),
-		'superslice-plan'      => array( __( 'Plan &amp; usage', 'superslice' ), 'superslice_page_plan' ),
+		'superslice-plan'      => array( __( 'Plan & usage', 'superslice' ), 'superslice_page_plan' ),
 	);
 }
 
@@ -19,7 +19,7 @@ add_action( 'admin_menu', 'superslice_menu' );
 function superslice_menu() {
 	add_menu_page( 'Superslice', 'Superslice', SUPERSLICE_CAP, 'superslice', 'superslice_page_home', 'dashicons-products', 56 );
 	foreach ( superslice_pages() as $slug => $page ) {
-		add_submenu_page( 'superslice', wp_strip_all_tags( html_entity_decode( $page[0] ) ), $page[0], SUPERSLICE_CAP, $slug, $page[1] );
+		add_submenu_page( 'superslice', $page[0], esc_html( $page[0] ), SUPERSLICE_CAP, $slug, $page[1] );
 	}
 	add_submenu_page( 'superslice', __( 'Set up quoting', 'superslice' ), __( 'Set up quoting', 'superslice' ), SUPERSLICE_CAP, 'superslice-setup', 'superslice_page_setup' );
 	add_submenu_page( 'superslice', __( 'Your own slicer settings', 'superslice' ), __( 'Your own slicer settings', 'superslice' ), SUPERSLICE_CAP, 'superslice-presets', 'superslice_page_presets' );
@@ -138,14 +138,18 @@ function superslice_usage_card( $site, $with_plan_link = true ) {
 	$u    = $site['usage'];
 	$used = (int) $u['used'];
 	$link = $with_plan_link
-		/* translators: %s: plan name */
-		? '<a href="' . esc_url( superslice_url( 'superslice-plan' ) ) . '">' . esc_html( sprintf( __( '%s plan', 'superslice' ), $site['plan']['name'] ) ) . '</a>'
+		? '<a href="' . esc_url( superslice_url( 'superslice-plan' ) ) . '">' . esc_html( sprintf( /* translators: %s: plan name */ __( '%s plan', 'superslice' ), $site['plan']['name'] ) ) . '</a>'
 		: '<a href="' . esc_url( superslice_console_url( $site ) ) . '" target="_blank" rel="noopener">' . esc_html__( 'Manage plan', 'superslice' ) . '</a>';
 	superslice_card( __( 'Quotes this month', 'superslice' ), $link );
 	$resets = wp_date( 'j F', strtotime( $u['resets_at'] ) );
 	if ( null === $u['limit'] ) {
-		/* translators: 1: quotes used, 2: reset date */
-		printf( '<p><strong>%s</strong> <span class="superslice-muted">&middot; %s</span></p>', esc_html( sprintf( _n( '%s used', '%s used', $used, 'superslice' ), number_format_i18n( $used ) ) ), esc_html( sprintf( __( 'No limit on your plan, counts again from %s', 'superslice' ), $resets ) ) );
+		printf(
+			'<p><strong>%s</strong> <span class="superslice-muted">&middot; %s</span></p>',
+			/* translators: %s: quotes used */
+			esc_html( sprintf( _n( '%s used', '%s used', $used, 'superslice' ), number_format_i18n( $used ) ) ),
+			/* translators: %s: reset date */
+			esc_html( sprintf( __( 'No limit on your plan, counts again from %s', 'superslice' ), $resets ) )
+		);
 		superslice_card_end();
 		return;
 	}

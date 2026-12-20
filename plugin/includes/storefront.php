@@ -12,8 +12,8 @@ function superslice_print_quote_box( $heading = true, $product_id = 0 ) {
 	echo '<div class="superslice-qb"';
 	if ( $offer ) {
 		$config = array(
-			'rest'    => esc_url_raw( rest_url( 'superslice/v1/quote' ) ),
-			'ajax'    => esc_url_raw( admin_url( 'admin-ajax.php' ) ),
+			'rest'    => rest_url( 'superslice/v1/quote' ),
+			'ajax'    => admin_url( 'admin-ajax.php' ),
 			'offer'   => $offer,
 			'max_mb'  => floor( superslice_max_bytes() / MB_IN_BYTES ),
 			'types'   => SUPERSLICE_EXTENSIONS,
@@ -64,7 +64,7 @@ function superslice_box_strings() {
 		'cm'         => __( 'Centimetres', 'superslice' ),
 		'in'         => __( 'Inches', 'superslice' ),
 		'supports'   => __( 'Add supports', 'superslice' ),
-		'fromFile'   => __( "We'll print it with the settings saved in your 3MF file.", 'superslice' ),
+		'fromFile'   => __( "We'll price it with the settings saved in your 3MF file.", 'superslice' ),
 		'working'    => __( 'Working out the price…', 'superslice' ),
 		'failed'     => __( 'Something went wrong. Check your connection and try again.', 'superslice' ),
 		/* translators: %s: print time */
@@ -390,8 +390,12 @@ add_action( 'woocommerce_cart_calculate_fees', function ( $cart ) {
 			continue;
 		}
 		$lines = superslice_order_lines( $quote['price'], $item['quantity'] );
-		/* translators: %s: file name */
-		$fees  = array( 'setup' => __( 'Setup fee for %s', 'superslice' ), 'top_up' => __( 'Smallest order top-up for %s', 'superslice' ) );
+		$fees  = array(
+			/* translators: %s: file name */
+			'setup'  => __( 'Setup fee for %s', 'superslice' ),
+			/* translators: %s: file name */
+			'top_up' => __( 'Smallest order top-up for %s', 'superslice' ),
+		);
 		foreach ( $fees as $k => $label ) {
 			if ( $lines[ $k ] > 0 ) {
 				$cart->fees_api()->add_fee( array(
@@ -426,8 +430,7 @@ function superslice_quote_details( array $item ) {
 	}
 	$rows = array_merge( array( array( __( 'File', 'superslice' ), $quote['file'] ) ), superslice_quote_specs( $quote ), array(
 		array( __( 'Print time', 'superslice' ), superslice_duration( $quote['time'] ) ),
-		/* translators: %s: grams */
-		array( __( 'Material used', 'superslice' ), sprintf( __( '%s g', 'superslice' ), number_format_i18n( $quote['grams'], 1 ) ) ),
+		array( __( 'Material used', 'superslice' ), sprintf( /* translators: %s: grams */ __( '%s g', 'superslice' ), number_format_i18n( $quote['grams'], 1 ) ) ),
 	) );
 	if ( $item['superslice']['note'] ) {
 		$rows[] = array( __( 'Note', 'superslice' ), $item['superslice']['note'] );
@@ -516,7 +519,8 @@ add_action( 'woocommerce_email_after_order_table', function ( $order, $sent_to_a
 	}
 	$url = $order->get_edit_order_url();
 	if ( $plain_text ) {
-		echo esc_html( __( '3D files:', 'superslice' ) . ' ' . implode( ', ', $files ) . "\n" . __( 'Download them from the order:', 'superslice' ) . ' ' ) . esc_url( $url, null, 'db' ) . "\n\n";
+		// esc_url writes & as &#038;, which WooCommerce turns back into & in plain-text emails.
+		echo esc_html( __( '3D files:', 'superslice' ) . ' ' . implode( ', ', $files ) . "\n" . __( 'Download them from the order:', 'superslice' ) . ' ' ) . esc_url( $url ) . "\n\n";
 		return;
 	}
 	printf( '<p><strong>%s</strong> %s<br><a href="%s">%s</a></p>', esc_html__( '3D files:', 'superslice' ), esc_html( implode( ', ', $files ) ), esc_url( $url ), esc_html__( 'Download them from the order', 'superslice' ) );

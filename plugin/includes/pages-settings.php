@@ -140,7 +140,7 @@ function superslice_page_printers() {
 function superslice_pick_list( $name, array $options, array $picked, $suffix = '' ) {
 	$n = count( $picked );
 	/* translators: 1: number picked, 2: number of options */
-	$summary = $n ? sprintf( __( 'Shoppers pick from %1$d of %2$d', 'superslice' ), $n, count( $options ) ) : sprintf( __( 'Shoppers pick from all %d', 'superslice' ), count( $options ) );
+	$summary = $n ? sprintf( __( 'Shoppers pick from %1$d of %2$d', 'superslice' ), $n, count( $options ) ) : sprintf( /* translators: %d: number of options */ __( 'Shoppers pick from all %d', 'superslice' ), count( $options ) );
 	echo '<details class="superslice-picks"><summary>' . esc_html( $summary ) . '</summary><div class="superslice-list">';
 	foreach ( $options as $o ) {
 		printf( '<label><input type="checkbox" name="%s[]" value="%s" %s> %s</label>', esc_attr( $name ), esc_attr( $o ), checked( in_array( $o, $picked, true ), true, false ), esc_html( $o . $suffix ) );
@@ -308,7 +308,7 @@ function superslice_page_quote_box() {
 	foreach ( array( 'shop' => __( 'Use my settings', 'superslice' ), 'file' => __( 'Use the settings saved in the file', 'superslice' ) ) as $v => $l ) {
 		printf( '<option value="%s" %s>%s</option>', esc_attr( $v ), selected( $v, $setup['file_settings'], false ), esc_html( $l ) );
 	}
-	echo '</select><p class="description">' . esc_html__( 'A 3MF can carry quality, infill and supports. Printer and material always come from the quote box.', 'superslice' ) . '</p></td></tr>';
+	echo '</select><p class="description">' . esc_html__( 'A 3MF can carry quality, infill and supports. Printer and material always come from the quote box. The file you download from an order holds the shapes only, so set up the print from the order details.', 'superslice' ) . '</p></td></tr>';
 	printf( '<tr><th scope="row"><label for="superslice-hourly">%s</label></th><td><input id="superslice-hourly" type="number" min="1" max="1000" class="small-text" name="quotes_per_hour" value="%d"><p class="description">%s</p></td></tr></table>', esc_html__( 'Quotes per hour', 'superslice' ), (int) $setup['quotes_per_hour'], esc_html__( "The most your shop gives in an hour, so a few visitors can't use up your month. Each visitor also gets 10 an hour.", 'superslice' ) );
 	superslice_card_end();
 	echo '<p class="submit"><button class="button button-primary">' . esc_html__( 'Save', 'superslice' ) . '</button></p></form>';
@@ -466,8 +466,7 @@ function superslice_page_presets() {
 			$s = isset( $status[ $p['status'] ] ) ? $status[ $p['status'] ] : $status['validating'];
 			echo '<div class="superslice-row superslice-row-place"><div><strong>' . esc_html( $p['name'] ) . '</strong><br><span class="superslice-muted">' . esc_html( trim( $k[0] . '. ' . $k[1] ) ) . '</span>';
 			if ( 'failed' === $p['status'] ) {
-				/* translators: %s: the slicer's message */
-				echo '<br><span class="superslice-error">' . esc_html( __( "The slicer couldn't load it.", 'superslice' ) . ( $reason ? ' ' . sprintf( __( 'It said: "%s".', 'superslice' ), $reason ) : '' ) . ' ' . __( 'Fix it in your slicer, export it again, delete this one and upload the new file.', 'superslice' ) ) . '</span>';
+				echo '<br><span class="superslice-error">' . esc_html( __( "The slicer couldn't load it.", 'superslice' ) . ( $reason ? ' ' . sprintf( /* translators: %s: the slicer's message */ __( 'It said: "%s".', 'superslice' ), $reason ) : '' ) . ' ' . __( 'Fix it in your slicer, export it again, delete this one and upload the new file.', 'superslice' ) ) . '</span>';
 			}
 			echo '</div><span>';
 			superslice_badge( $s[0], $s[1] );

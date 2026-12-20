@@ -37,8 +37,7 @@ function superslice_page_home() {
 		);
 		$done  = count( array_filter( wp_list_pluck( $steps, 2 ) ) );
 		$next  = array_search( false, wp_list_pluck( $steps, 2 ), true );
-		/* translators: 1: steps done, 2: number of steps */
-		superslice_card( __( 'Get ready for your first quote', 'superslice' ), '<span class="superslice-muted">' . esc_html( sprintf( __( '%1$d of %2$d done', 'superslice' ), $done, count( $steps ) ) ) . '</span>' );
+		superslice_card( __( 'Get ready for your first quote', 'superslice' ), '<span class="superslice-muted">' . esc_html( sprintf( /* translators: 1: steps done, 2: number of steps */ __( '%1$d of %2$d done', 'superslice' ), $done, count( $steps ) ) ) . '</span>' );
 		foreach ( $steps as $i => $s ) {
 			printf(
 				'<div class="superslice-row"><span class="dashicons %s"></span><div><strong>%s</strong><br><span class="superslice-muted">%s</span></div><a class="%s" href="%s">%s</a></div>',
@@ -103,7 +102,7 @@ function superslice_home_setup( array $setup, $pricing ) {
 	foreach ( $setup['slicers'] as $i => $sid ) {
 		$n = count( wp_list_filter( $models, array( 'slicer' => $sid ) ) );
 		/* translators: 1: number of printers, 2: slicer */
-		$bits[] = $i ? sprintf( __( '%1$d on %2$s', 'superslice' ), $n, superslice_slicer_label( $sid ) ) : sprintf( _n( '%1$d printer on %2$s', '%1$d printers on %2$s', $n, 'superslice' ), $n, superslice_slicer_label( $sid ) );
+		$bits[] = $i ? sprintf( __( '%1$d on %2$s', 'superslice' ), $n, superslice_slicer_label( $sid ) ) : sprintf( /* translators: 1: number of printers, 2: slicer */ _n( '%1$d printer on %2$s', '%1$d printers on %2$s', $n, 'superslice' ), $n, superslice_slicer_label( $sid ) );
 	}
 	$labels   = superslice_material_labels( $setup );
 	$coloured = count( array_filter( $setup['material_info'], function ( $m ) {
@@ -129,8 +128,7 @@ function superslice_home_setup( array $setup, $pricing ) {
 	if ( 'shopper' === $setup['choices']['supports'] ) {
 		$picks[] = __( 'Supports', 'superslice' );
 	}
-	/* translators: %d: number of materials */
-	$parts = array( $bits ? implode( ', ', $bits ) : __( 'No printers', 'superslice' ), sprintf( _n( '%d material', '%d materials', count( $labels ), 'superslice' ), count( $labels ) ) );
+	$parts = array( $bits ? implode( ', ', $bits ) : __( 'No printers', 'superslice' ), sprintf( /* translators: %d: number of materials */ _n( '%d material', '%d materials', count( $labels ), 'superslice' ), count( $labels ) ) );
 	if ( $coloured ) {
 		/* translators: %d: number of materials */
 		$parts[] = sprintf( __( 'colours on %d', 'superslice' ), $coloured );
@@ -260,8 +258,7 @@ function superslice_page_quotes() {
 	$tiles = array(
 		array( __( 'Quotes', 'superslice' ), number_format_i18n( count( $shoppers ) ), '' ),
 		array( __( 'Priced', 'superslice' ), number_format_i18n( $priced ), '' ),
-		/* translators: %d: percent */
-		array( __( 'Ordered', 'superslice' ), number_format_i18n( $ordered ), $priced ? sprintf( __( '%d%% of priced', 'superslice' ), round( $ordered / $priced * 100 ) ) : '' ),
+		array( __( 'Ordered', 'superslice' ), number_format_i18n( $ordered ), $priced ? sprintf( /* translators: %d: percent */ __( '%d%% of priced', 'superslice' ), round( $ordered / $priced * 100 ) ) : '' ),
 		array( __( 'Paid', 'superslice' ), number_format_i18n( count( $paid ) ), '' ),
 		array( __( 'Paid total', 'superslice' ), superslice_money( array_sum( wp_list_pluck( $paid, 'total' ) ) ), '' ),
 	);

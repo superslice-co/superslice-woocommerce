@@ -121,8 +121,12 @@ function superslice_kept_label( array $v, array $o ) {
 			/* translators: %s: on or off */
 			return sprintf( __( 'Supports %s', 'superslice' ), $v['value'] );
 		case 'setting':
+			if ( SUPERSLICE_INFILL_KEY[ $v['slicer'] ] === $v['key'] ) {
+				/* translators: %s: infill, like 15% */
+				return sprintf( __( 'Infill %s', 'superslice' ), $v['value'] );
+			}
 			/* translators: 1: setting, 2: value */
-			return SUPERSLICE_INFILL_KEY[ $v['slicer'] ] === $v['key'] ? sprintf( __( 'Infill %s', 'superslice' ), $v['value'] ) : sprintf( __( 'Setting %1$s = %2$s', 'superslice' ), $v['key'], $v['value'] );
+			return sprintf( __( 'Setting %1$s = %2$s', 'superslice' ), $v['key'], $v['value'] );
 	}
 	/* translators: 1: order detail, 2: value */
 	return sprintf( __( 'Order detail %1$s = %2$s', 'superslice' ), $v['key'], $v['value'] );

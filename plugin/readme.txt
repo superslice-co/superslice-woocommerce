@@ -59,7 +59,7 @@ No. The cart price always comes from the quote Superslice worked out, never from
 
 = What happens to uploaded files? =
 
-The file a shopper orders is kept in your uploads folder so you can download it from the order. Superslice keeps its copy as its Privacy Policy describes.
+The file a shopper orders is kept in your uploads folder so you can download it from the order. It is rebuilt from the model's shapes before it is saved, so a 3MF keeps its objects and where they sit, but not its print settings, colours or thumbnails. Superslice keeps its copy as its Privacy Policy describes.
 
 = Does the hourly visitor limit work behind a proxy? =
 

@@ -220,21 +220,19 @@ function superslice_rest_quote( WP_REST_Request $request ) {
 	if ( null === $q['scale'] ) {
 		return superslice_quote_error( 'size_range' );
 	}
-	$bytes = file_get_contents( $file['tmp_name'] ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- reads the shopper's upload from PHP's temp folder
-	// The shop keeps a file it can print, at the size it was priced: an STL rewritten from its triangles, a 3MF as checked.
-	if ( 'stl' === strtolower( pathinfo( $name, PATHINFO_EXTENSION ) ) ) {
-		$bytes = superslice_clean_stl( $bytes, $q['scale'] );
-	} elseif ( ! superslice_3mf_ok( $file['tmp_name'], $bytes ) ) {
-		$bytes = false;
-	}
-	if ( false === $bytes ) {
+	$is_stl = 'stl' === strtolower( pathinfo( $name, PATHINFO_EXTENSION ) );
+	$bytes  = file_get_contents( $file['tmp_name'] ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- reads the shopper's upload from PHP's temp folder
+	// The shop keeps a file rebuilt from the shapes alone, at the size it was priced, so nothing else the shopper sent is
+	// saved. Superslice gets a 3MF as sent, since it may be priced with the settings inside; those bytes are never saved here.
+	$clean = $is_stl ? superslice_clean_stl( $bytes, $q['scale'] ) : superslice_clean_3mf( $file['tmp_name'] );
+	if ( false === $clean ) {
 		return superslice_quote_error( 'wrong_type' );
 	}
-	$kept = superslice_keep_file( $name, $bytes );
+	$kept = superslice_keep_file( $name, $clean );
 	if ( ! $kept ) {
 		return superslice_quote_error( 'busy', 503 );
 	}
-	$token = superslice_start_quote( $setup, $q['material'], $name, $bytes, $kept, $q['metadata'], $q['picks'] );
+	$token = superslice_start_quote( $setup, $q['material'], $name, $is_stl ? $clean : $bytes, $kept, $q['metadata'], $q['picks'] );
 	if ( is_wp_error( $token ) ) {
 		wp_delete_file( superslice_kept_path( $kept ) );
 		list( $code, $status ) = superslice_refusal( $token );

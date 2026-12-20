@@ -24,7 +24,7 @@ function superslice_page_home() {
 	}
 	$setup   = superslice_setup();
 	$pricing = superslice_pricing();
-	$site    = superslice_site();
+	$site    = superslice_site_record();
 	$live    = superslice_has_placement( $setup );
 	superslice_page_start( 'Superslice' );
 
@@ -72,9 +72,14 @@ function superslice_page_home() {
 		$issues[] = array( __( 'This shop now uses a different Superslice organisation, so your uploaded profiles are gone. Look over your printers and materials.', 'superslice' ), __( 'Check printers', 'superslice' ), superslice_url( 'superslice-printers' ) );
 	}
 	$problem = get_option( 'superslice_problem' );
-	if ( is_array( $problem ) ) {
-		/* translators: %s: what Superslice said */
-		$issues[] = array( sprintf( __( "A shopper couldn't get a price because of your setup. Superslice said: %s", 'superslice' ), $problem['message'] ), __( 'Check printers', 'superslice' ), superslice_url( 'superslice-printers' ) );
+	if ( is_array( $problem ) && isset( $problem['message'] ) ) {
+		/* translators: %s: what stopped the quote */
+		$issues[] = array( sprintf( __( "A shopper couldn't get a price because of your setup. %s", 'superslice' ), $problem['message'] ), __( 'Check printers', 'superslice' ), superslice_url( 'superslice-printers' ) );
+	}
+	$misticked = superslice_quote_products( false );
+	if ( $misticked ) {
+		/* translators: %s: product names */
+		$issues[] = array( sprintf( __( "These products are ticked for quotes but aren't simple products, so they sell at their own prices: %s", 'superslice' ), implode( ', ', array_map( 'get_the_title', $misticked ) ) ), __( 'See products', 'superslice' ), admin_url( 'edit.php?post_type=product' ) );
 	}
 	if ( ! $guide && ! $live ) {
 		$issues[] = array( __( "The quote box isn't on your shop yet.", 'superslice' ), __( 'Add to shop', 'superslice' ), superslice_url( 'superslice-quote-box' ) );
@@ -158,13 +163,16 @@ function superslice_site_quotes() {
 		if ( is_wp_error( $r ) ) {
 			return $r;
 		}
+		if ( ! isset( $r['data'] ) || ! is_array( $r['data'] ) ) {
+			return superslice_api_error( 502, 'bad_response', 'no slice list' );
+		}
 		foreach ( $r['data'] as $q ) {
 			$m = isset( $q['metadata'] ) && is_array( $q['metadata'] ) ? $q['metadata'] : array();
-			if ( isset( $m['site'], $m['source'] ) && $host === $m['site'] && in_array( $m['source'], array( 'woocommerce-storefront', 'woocommerce-admin-test' ), true ) ) {
+			if ( isset( $q['id'], $q['status'], $q['created_at'], $m['site'], $m['source'] ) && $host === $m['site'] && in_array( $m['source'], array( 'woocommerce-storefront', 'woocommerce-admin-test' ), true ) ) {
 				$out[] = $q;
 			}
 		}
-		$cursor = $r['next_cursor'];
+		$cursor = isset( $r['next_cursor'] ) && is_string( $r['next_cursor'] ) ? $r['next_cursor'] : null;
 		if ( ! $cursor ) {
 			break;
 		}
@@ -183,7 +191,7 @@ function superslice_ordered_slices( $since ) {
 				if ( ! $id ) {
 					continue;
 				}
-				$paid       = $order->is_paid();
+				$paid       = $order->has_status( wc_get_is_paid_statuses() );
 				$out[ $id ] = array(
 					'paid'  => $paid || ! empty( $out[ $id ]['paid'] ),
 					'total' => ( isset( $out[ $id ]['total'] ) ? $out[ $id ]['total'] : 0 ) + ( $paid ? (float) $item->get_total() : 0 ),
@@ -203,13 +211,13 @@ function superslice_quote_state( array $q ) {
 	return 'failed' === $q['status'] ? array( 'critical', __( "Couldn't price", 'superslice' ) ) : array( 'info', __( 'Pricing', 'superslice' ) );
 }
 
-/** Why a quote failed, said for the copartner: the shopper's file, or the shop's setup. */
+/** Why a quote failed, said for the copartner: the shopper's file, or the shop's setup. Read as superslice_absorb reads it. */
 function superslice_quote_reason( array $q ) {
 	if ( 'failed' !== $q['status'] ) {
 		return '';
 	}
-	$code = isset( $q['error']['code'] ) ? $q['error']['code'] : '';
-	return ! $code || 0 === strpos( $code, 'model_' ) ? __( "The slicer couldn't print this file.", 'superslice' ) : __( 'Your setup stopped this quote. Check your printers and materials.', 'superslice' );
+	$code = isset( $q['error']['code'] ) && is_scalar( $q['error']['code'] ) ? (string) $q['error']['code'] : '';
+	return ! $code || 'engine_crashed' === $code || 0 === strpos( $code, 'model_' ) ? __( "The slicer couldn't print this file.", 'superslice' ) : __( 'Your setup stopped this quote. Check your printers and materials.', 'superslice' );
 }
 
 function superslice_page_quotes() {
@@ -241,7 +249,7 @@ function superslice_page_quotes() {
 	} );
 	$daily    = array_fill( 0, 30, 0 );
 	foreach ( $shoppers as $q ) {
-		$day = (int) floor( ( time() - strtotime( $q['created_at'] ) ) / DAY_IN_SECONDS );
+		$day = max( 0, (int) floor( ( time() - strtotime( $q['created_at'] ) ) / DAY_IN_SECONDS ) );
 		++$daily[ 29 - min( 29, $day ) ];
 	}
 	$priced  = count( array_filter( $shoppers, function ( $q ) {
@@ -296,7 +304,7 @@ function superslice_page_quotes() {
 		$file   = isset( $q['model']['filename'] ) ? $q['model']['filename'] : '';
 		/* translators: %s: file name */
 		echo '<tr><td>' . esc_html( $test( $q ) ? sprintf( __( '%s (test)', 'superslice' ), $file ) : $file ) . '</td><td>' . esc_html( trim( ( isset( $m['material'] ) ? $m['material'] : '' ) . ( ! empty( $m['colour'] ) ? ', ' . $m['colour'] : '' ) ) ) . '</td>';
-		echo '<td>' . esc_html( ! empty( $q['result'] ) ? superslice_duration( $q['result']['print_time_s'] ) : '' ) . '</td><td>' . ( ! empty( $q['price'] ) ? wp_kses_post( wc_price( superslice_from_minor( $q['price']['total_minor'], $q['price']['currency'] ), array( 'currency' => $q['price']['currency'] ) ) ) : '' ) . '</td>';
+		echo '<td>' . esc_html( isset( $q['result']['print_time_s'] ) ? superslice_duration( (int) $q['result']['print_time_s'] ) : '' ) . '</td><td>' . ( isset( $q['price']['total_minor'], $q['price']['currency'] ) && is_string( $q['price']['currency'] ) ? wp_kses_post( wc_price( superslice_from_minor( (int) $q['price']['total_minor'], $q['price']['currency'] ), array( 'currency' => $q['price']['currency'] ) ) ) : '' ) . '</td>';
 		echo '<td><span class="superslice-badge superslice-badge-' . esc_attr( $st[0] ) . '">' . esc_html( $st[1] ) . '</span>' . ( $reason ? '<br><span class="superslice-muted">' . esc_html( $reason ) . '</span>' : '' ) . '</td>';
 		echo '<td>' . esc_html( wp_date( 'j M Y, H:i', strtotime( $q['created_at'] ) ) ) . '</td></tr>';
 	}
@@ -318,8 +326,17 @@ function superslice_page_quotes() {
 
 /* ---------- Plan & usage ---------- */
 
-function superslice_page_plan() {
+/** The shop's site record, or a bad_response error when it lacks what Home and Plan & usage read from it. */
+function superslice_site_record() {
 	$site = superslice_site();
+	if ( is_wp_error( $site ) || ( isset( $site['usage']['used'], $site['usage']['resets_at'], $site['plan']['name'], $site['org']['name'] ) && array_key_exists( 'limit', $site['usage'] ) ) ) {
+		return $site;
+	}
+	return superslice_api_error( 502, 'bad_response', 'the site record lacks usage, plan or org' );
+}
+
+function superslice_page_plan() {
+	$site = superslice_site_record();
 	$conn = superslice_connection();
 	superslice_page_start( __( 'Plan & usage', 'superslice' ) );
 	superslice_usage_card( $site, false );
@@ -329,7 +346,7 @@ function superslice_page_plan() {
 	if ( ! is_wp_error( $site ) ) {
 		echo '<tr><th scope="row">' . esc_html__( 'Plan', 'superslice' ) . '</th><td><strong>' . esc_html( $site['plan']['name'] ) . '</strong></td></tr>';
 	}
-	$org = is_wp_error( $site ) ? $conn['org']['name'] : $site['org']['name'];
+	$org = is_wp_error( $site ) ? ( isset( $conn['org']['name'] ) ? $conn['org']['name'] : '' ) : $site['org']['name'];
 	echo '<tr><th scope="row">' . esc_html__( 'Superslice account', 'superslice' ) . '</th><td><strong>' . esc_html( $org ) . '</strong><p class="description">' . esc_html__( 'Billing, team members and account deletion are in the Superslice console.', 'superslice' ) . '</p></td></tr></table>';
 	echo '<div class="superslice-actions"><a class="button" href="' . esc_url( superslice_console_url( $site ) ) . '" target="_blank" rel="noopener">' . esc_html__( 'Open the Superslice console', 'superslice' ) . '</a>';
 	superslice_form( 'disconnect' );

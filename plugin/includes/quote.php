@@ -10,11 +10,26 @@ const SUPERSLICE_UNITS      = array( 'mm' => 1, 'cm' => 10, 'in' => 25.4 );
 
 /**
  * The largest file the API takes, or the server's own upload limit when that is lower, or a quarter of PHP's memory
- * limit, since a file is read and rebuilt in memory.
+ * limit, since a file is read and rebuilt in memory. The memory limit is the one the quoting request raises itself to
+ * with wp_raise_memory_limit( 'superslice' ), so the box and the server agree on the size wherever this is asked.
  */
 function superslice_max_bytes() {
-	$memory = wp_convert_hr_to_bytes( (string) ini_get( 'memory_limit' ) );
+	$now    = wp_convert_hr_to_bytes( (string) ini_get( 'memory_limit' ) );
+	$wp     = wp_convert_hr_to_bytes( WP_MAX_MEMORY_LIMIT );
+	$own    = wp_convert_hr_to_bytes( apply_filters( 'superslice_memory_limit', WP_MAX_MEMORY_LIMIT ) );
+	$memory = -1 === $now || -1 === $own || ( -1 === $wp && $own <= $now ) ? -1 : max( $now, $wp, $own );
 	return (int) min( 95000000, wp_max_upload_size(), $memory > 0 ? $memory / 4 : PHP_INT_MAX );
+}
+
+/** The 3D file types this server can take: a 3MF needs PHP's zip and XMLReader extensions to be rebuilt. */
+function superslice_extensions() {
+	if ( class_exists( 'ZipArchive' ) && class_exists( 'XMLReader' ) ) {
+		return SUPERSLICE_EXTENSIONS;
+	}
+	if ( ! get_option( 'superslice_problem' ) ) {
+		superslice_note_problem( __( "This server's PHP lacks the zip or XMLReader extension, so the quote box takes STL files only. Ask your host to turn both on to take 3MF files too.", 'superslice' ) );
+	}
+	return array( 'stl' );
 }
 
 /** What a shopper is told when something stops them. */
@@ -24,6 +39,7 @@ function superslice_shopper_error( $code ) {
 		'refresh'     => __( 'This page needs a refresh. Reload it and try again.', 'superslice' ),
 		'no_file'     => __( 'Choose a 3D file first.', 'superslice' ),
 		'wrong_type'  => __( 'Upload an .stl or .3mf file. Most 3D programs can export one.', 'superslice' ),
+		'unreadable'  => __( "We couldn't read this file. Save or export it again from your 3D program, or as STL, and try again.", 'superslice' ),
 		/* translators: %s: size in MB */
 		'too_big'     => sprintf( __( 'That file is over %s MB. Try exporting it with fewer triangles.', 'superslice' ), $mb ),
 		'size_range'  => __( 'Choose a size between 10% and 1000%.', 'superslice' ),
@@ -31,8 +47,8 @@ function superslice_shopper_error( $code ) {
 		'busy'        => __( "We're busy right now. Try again in a minute.", 'superslice' ),
 		'unavailable' => __( "Instant quotes aren't available right now. Please contact the shop for a price.", 'superslice' ),
 		'file_failed' => __( "We couldn't price this file. It may be broken or too big for the printer. Try another file.", 'superslice' ),
-		'3mf_parts'   => __( 'This 3MF has modifier or negative parts. Export the model without them, or as STL, and try again.', 'superslice' ),
-		'3mf_colours' => __( 'This 3MF prints in more than one colour, which we can\'t price yet. Export it in one colour, or as STL, and try again.', 'superslice' ),
+		'3mf_parts'   => __( 'This 3MF has modifier, negative or support parts. Export the model without them, or as STL, and try again.', 'superslice' ),
+		'3mf_colours' => __( "This 3MF is set up for more than one filament, which we can't price yet. Set every part to the first filament, or export as STL, and try again.", 'superslice' ),
 		'not_found'   => __( 'Quote not found. Reload the page and try again.', 'superslice' ),
 		'expired'     => __( 'This price has expired. Upload your file again for a fresh price.', 'superslice' ),
 	);
@@ -357,8 +373,9 @@ function superslice_box_stl( $x = 40, $y = 30, $z = 20 ) {
 /**
  * Starts slicing $bytes with one of the shop's materials and stores a pending quote. Returns the stored quote with its
  * token, or a WP_Error from the API. $kept names the shop's copy of the file, kept for the order (see superslice_keep_file).
+ * $product is the quote product the cart sells it as, 0 for the "3D print" product.
  */
-function superslice_start_quote( array $setup, array $material, $filename, $bytes, $kept, array $metadata, array $picks ) {
+function superslice_start_quote( array $setup, array $material, $filename, $bytes, $kept, array $metadata, array $picks, $product = 0 ) {
 	$own = superslice_own_presets();
 	if ( is_wp_error( $own ) ) {
 		return $own;
@@ -412,14 +429,18 @@ function superslice_start_quote( array $setup, array $material, $filename, $byte
 	if ( is_wp_error( $slice ) ) {
 		return $slice;
 	}
+	if ( ! isset( $slice['id'] ) || ! is_scalar( $slice['id'] ) ) {
+		return superslice_api_error( 502, 'bad_response', 'no slice id' );
+	}
 	$token = bin2hex( random_bytes( 12 ) ); // lowercase hex: tokens pass through sanitize_key on the way back
 	$quote = array(
-		'slice_id' => $slice['id'],
+		'slice_id' => sanitize_text_field( (string) $slice['id'] ),
 		'source'   => $metadata['source'],
 		'status'   => 'pricing',
 		'file'     => $filename,
 		'path'     => $kept,
 		'metadata' => $metadata,
+		'product'  => (int) $product,
 	);
 	return array_merge( superslice_absorb( $token, $quote, $slice ), array( 'token' => $token ) );
 }
@@ -449,40 +470,58 @@ function superslice_refresh_quote( $token ) {
  * file caused it, or the shop's setup, which Home then shows.
  */
 function superslice_absorb( $token, array $quote, array $slice ) {
-	if ( 'succeeded' === $slice['status'] ) {
-		$price = isset( $slice['price'] ) && is_array( $slice['price'] ) ? $slice['price'] : null;
+	$status = isset( $slice['status'] ) ? $slice['status'] : '';
+	if ( 'succeeded' === $status ) {
+		$price  = isset( $slice['price'] ) && is_array( $slice['price'] ) ? $slice['price'] : null;
+		$result = isset( $slice['result'] ) && is_array( $slice['result'] ) ? $slice['result'] : array();
 		if ( $price ) {
-			// Amounts are added up and shown later, so they're stored as the whole numbers they should be.
-			$price['total_minor']              = isset( $price['total_minor'] ) ? (int) $price['total_minor'] : 0;
-			$price['minimum_adjustment_minor'] = isset( $price['minimum_adjustment_minor'] ) ? (int) $price['minimum_adjustment_minor'] : 0;
-			$price['lines']                    = isset( $price['lines'] ) && is_array( $price['lines'] ) ? $price['lines'] : array();
-			foreach ( $price['lines'] as $i => $l ) {
-				$price['lines'][ $i ]['amount_minor'] = isset( $l['amount_minor'] ) ? (int) $l['amount_minor'] : 0;
+			// Amounts are added up and shown later, so they're stored as the whole numbers they should be. A line on a
+			// basis we don't know is left out, and superslice_order_lines then prices extra prints from the total alone.
+			$lines = array();
+			foreach ( isset( $price['lines'] ) && is_array( $price['lines'] ) ? $price['lines'] : array() as $l ) {
+				if ( is_array( $l ) && isset( $l['basis'] ) && in_array( $l['basis'], array( 'gram', 'hour', 'order', 'percent' ), true ) ) {
+					$lines[] = array(
+						'basis'        => $l['basis'],
+						'name'         => isset( $l['name'] ) && is_scalar( $l['name'] ) ? sanitize_text_field( (string) $l['name'] ) : '',
+						'amount_minor' => isset( $l['amount_minor'] ) ? (int) $l['amount_minor'] : 0,
+					);
+				}
 			}
+			$price = array(
+				'currency'                 => isset( $price['currency'] ) && is_string( $price['currency'] ) ? $price['currency'] : '',
+				'total_minor'              => isset( $price['total_minor'] ) ? (int) $price['total_minor'] : 0,
+				'minimum_adjustment_minor' => isset( $price['minimum_adjustment_minor'] ) ? (int) $price['minimum_adjustment_minor'] : 0,
+				'lines'                    => $lines,
+			);
 		}
-		if ( ! $price || ! isset( $price['currency'] ) || superslice_currency() !== $price['currency'] ) {
+		if ( ! $price || superslice_currency() !== $price['currency'] ) {
 			$quote['status'] = 'failed';
 			$quote['error']  = 'unavailable';
 			superslice_note_problem( $price ? __( "Your prices are in another currency than your shop's, so quotes can't be priced. Save your prices again.", 'superslice' ) : __( 'Quotes came back without a price. Check your prices are switched on in the Superslice console.', 'superslice' ) );
 		} else {
+			$support            = isset( $result['support'] ) && is_array( $result['support'] ) ? $result['support'] : array();
 			$quote['status']    = 'priced';
 			$quote['priced_at'] = time();
 			$quote['currency']  = $price['currency'];
 			$quote['price']     = $price;
 			$quote['total']     = superslice_from_minor( $price['total_minor'], $price['currency'] );
-			$quote['grams']     = round( (float) $slice['result']['filament_g'], 1 );
-			$quote['time']      = (int) $slice['result']['print_time_s'];
-			$quote['support']   = $slice['result']['support'];
+			$quote['grams']     = round( isset( $result['filament_g'] ) ? (float) $result['filament_g'] : 0, 1 );
+			$quote['time']      = isset( $result['print_time_s'] ) ? (int) $result['print_time_s'] : 0;
+			$quote['support']   = array(
+				'enabled'    => ! empty( $support['enabled'] ),
+				'filament_g' => isset( $support['filament_g'] ) ? (float) $support['filament_g'] : 0.0,
+			);
 			superslice_clear_problem();
 		}
-	} elseif ( 'failed' === $slice['status'] ) {
-		$code            = isset( $slice['error']['code'] ) ? (string) $slice['error']['code'] : '';
+	} elseif ( 'failed' === $status ) {
+		$code            = isset( $slice['error']['code'] ) && is_scalar( $slice['error']['code'] ) ? (string) $slice['error']['code'] : '';
 		$quote['status'] = 'failed';
 		// The engine failing on every attempt is almost always the mesh; a real outage fails every file and alerts Superslice.
 		$quote['error']  = ! $code || 'engine_crashed' === $code || 0 === strpos( $code, 'model_' ) ? 'file_failed' : 'unavailable';
-		$quote['reason'] = isset( $slice['error']['message'] ) ? sanitize_text_field( (string) $slice['error']['message'] ) : '';
+		$quote['reason'] = isset( $slice['error']['message'] ) && is_scalar( $slice['error']['message'] ) ? sanitize_text_field( (string) $slice['error']['message'] ) : '';
 		if ( 'unavailable' === $quote['error'] ) {
-			superslice_note_problem( $quote['reason'] );
+			/* translators: %s: what Superslice said */
+			superslice_note_problem( $quote['reason'] ? sprintf( __( 'Superslice said: %s', 'superslice' ), $quote['reason'] ) : __( 'Superslice turned the slice down without saying why.', 'superslice' ) );
 		}
 	}
 	// A file that can't be ordered isn't kept.
@@ -534,8 +573,11 @@ function superslice_quote_specs( array $quote ) {
 function superslice_quote_view( $token, array $quote ) {
 	$view = array( 'id' => $token, 'status' => $quote['status'], 'file' => $quote['file'] );
 	if ( 'priced' === $quote['status'] ) {
-		$view['price'] = html_entity_decode( wp_strip_all_tags( wc_price( $quote['total'] ) ) );
-		$view['grams'] = $quote['grams'];
+		// Shown with or without tax as the shop shows its product prices, for the product the cart will sell it as.
+		$product       = wc_get_product( ! empty( $quote['product'] ) ? $quote['product'] : (int) get_option( 'superslice_print_product' ) );
+		$total         = $product ? wc_get_price_to_display( $product, array( 'price' => $quote['total'] ) ) : $quote['total'];
+		$view['price'] = html_entity_decode( wp_strip_all_tags( wc_price( $total ) ) );
+		$view['grams'] = number_format_i18n( $quote['grams'], 1 );
 		$view['time']  = superslice_duration( $quote['time'] );
 		$view['specs'] = superslice_quote_specs( $quote );
 	} elseif ( 'failed' === $quote['status'] ) {
@@ -550,13 +592,23 @@ function superslice_quote_view( $token, array $quote ) {
  * whole order. Returns [ print unit, setup, minimum top-up ] in minor units.
  */
 function superslice_order_lines( array $price, $quantity ) {
+	$whole = array( 'unit' => (int) $price['total_minor'], 'setup' => 0, 'top_up' => 0 );
 	if ( 1 === (int) $quantity ) {
-		return array( 'unit' => $price['total_minor'], 'setup' => 0, 'top_up' => 0 );
+		return $whole;
 	}
 	$sum = array( 'print' => 0, 'order' => 0, 'percent' => 0 );
-	foreach ( $price['lines'] as $l ) {
-		$k          = in_array( $l['basis'], array( 'gram', 'hour' ), true ) ? 'print' : $l['basis'];
-		$sum[ $k ] += (int) $l['amount_minor'];
+	$all = 0;
+	foreach ( isset( $price['lines'] ) && is_array( $price['lines'] ) ? $price['lines'] : array() as $l ) {
+		$basis = isset( $l['basis'] ) ? $l['basis'] : '';
+		$k     = in_array( $basis, array( 'gram', 'hour' ), true ) ? 'print' : $basis;
+		if ( isset( $sum[ $k ] ) ) {
+			$sum[ $k ] += (int) $l['amount_minor'];
+			$all       += (int) $l['amount_minor'];
+		}
+	}
+	// Lines that don't add up to the total can't be split, so each print then costs the whole quote.
+	if ( $all + (int) $price['minimum_adjustment_minor'] !== (int) $price['total_minor'] ) {
+		return $whole;
 	}
 	$scale   = $sum['print'] + $sum['order'] > 0 ? 1 + $sum['percent'] / ( $sum['print'] + $sum['order'] ) : 1;
 	$unit    = (int) round( $sum['print'] * $scale );
@@ -1192,6 +1244,7 @@ function superslice_refusal( WP_Error $e ) {
 		return array( 'busy', 503 );
 	}
 	// Anything else is the shop's setup, not the shopper's file: tell the shop, and don't blame the file.
-	superslice_note_problem( 'slicer_off' === superslice_error_code( $e ) ? superslice_api_message( $e ) : $e->get_error_message() );
+	/* translators: %s: what Superslice said */
+	superslice_note_problem( 'slicer_off' === superslice_error_code( $e ) ? superslice_api_message( $e ) : sprintf( __( 'Superslice said: %s', 'superslice' ), $e->get_error_message() ) );
 	return array( 'unavailable', 503 );
 }

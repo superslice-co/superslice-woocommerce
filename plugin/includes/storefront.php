@@ -17,13 +17,17 @@ function superslice_print_quote_box( $heading = true, $product_id = 0 ) {
 			'ajax'    => admin_url( 'admin-ajax.php' ),
 			'offer'   => $offer,
 			'max_mb'  => floor( superslice_max_bytes() / MB_IN_BYTES ),
-			'types'   => SUPERSLICE_EXTENSIONS,
+			'types'   => superslice_extensions(),
 			'product' => (int) $product_id,
 			't'       => superslice_box_strings(),
 		);
 		echo ' data-superslice-quote-box data-config="' . esc_attr( wp_json_encode( $config ) ) . '"';
 	}
 	echo '>';
+	// A page that isn't the cart or a product page shows no shop notices, so an Add to cart refusal would go unseen.
+	if ( ! is_admin() && ! wp_is_serving_rest_request() && function_exists( 'WC' ) && WC()->session ) {
+		wc_print_notices();
+	}
 	if ( $heading ) {
 		echo '<h2 class="superslice-qb-heading">' . esc_html__( 'Get an instant 3D printing quote', 'superslice' ) . '</h2>';
 	}
@@ -53,7 +57,6 @@ function superslice_box_strings() {
 		'wrongType'  => superslice_shopper_error( 'wrong_type' ),
 		'tooBig'     => superslice_shopper_error( 'too_big' ),
 		'material'   => __( 'Material', 'superslice' ),
-		'colour'     => __( 'Colour', 'superslice' ),
 		'printer'    => __( 'Printer', 'superslice' ),
 		'nozzle'     => __( 'Nozzle', 'superslice' ),
 		'quality'    => __( 'Quality', 'superslice' ),
@@ -114,15 +117,19 @@ add_action( 'woocommerce_process_product_meta', function ( $post_id ) {
 	update_post_meta( $post_id, '_superslice_quote', isset( $_POST['_superslice_quote'] ) ? 'yes' : 'no' );
 } );
 
-/** A simple product ticked "Quote with Superslice", or the plugin's own "3D print" product. Takes a product or its id. */
+/**
+ * A simple product ticked "Quote with Superslice", or the plugin's own "3D print" product, which 1.0.8 made without its
+ * tag. Takes a product or its id.
+ */
 function superslice_is_quote_product( $id ) {
-	$product = wc_get_product( $id );
-	return $product && ( 'yes' === $product->get_meta( '_superslice_print' ) || ( $product->is_type( 'simple' ) && 'yes' === $product->get_meta( '_superslice_quote' ) ) );
+	$product = $id instanceof WC_Product ? $id : wc_get_product( $id );
+	return $product && ( 'yes' === $product->get_meta( '_superslice_print' ) || (int) get_option( 'superslice_print_product' ) === $product->get_id() || ( $product->is_type( 'simple' ) && 'yes' === $product->get_meta( '_superslice_quote' ) ) );
 }
 
-// A quote product may have no price of its own, which WooCommerce would refuse to sell; the cart prices it from its quote.
+// A quote product may have no price of its own, which WooCommerce would refuse to sell; the cart prices it from its
+// quote. Only a published one: a draft or private product stays off sale.
 add_filter( 'woocommerce_is_purchasable', function ( $purchasable, $product ) {
-	return $purchasable || superslice_is_quote_product( $product );
+	return $purchasable || ( $product->exists() && 'publish' === $product->get_status() && superslice_is_quote_product( $product ) );
 }, 10, 2 );
 
 add_action( 'wp', function () {
@@ -145,10 +152,10 @@ add_action( 'wp', function () {
 
 // In shop listings a quote product has no price of its own, so it says how it's priced and links to its quote box.
 add_filter( 'woocommerce_get_price_html', function ( $html, $product ) {
-	return superslice_is_quote_product( $product->get_id() ) ? esc_html__( 'Priced from your 3D file', 'superslice' ) : $html;
+	return superslice_is_quote_product( $product ) ? esc_html__( 'Priced from your 3D file', 'superslice' ) : $html;
 }, 10, 2 );
 add_filter( 'woocommerce_loop_add_to_cart_link', function ( $html, $product ) {
-	if ( ! superslice_is_quote_product( $product->get_id() ) ) {
+	if ( ! superslice_is_quote_product( $product ) ) {
 		return $html;
 	}
 	return sprintf( '<a href="%s" class="button wp-element-button">%s</a>', esc_url( $product->get_permalink() ), esc_html__( 'Get a quote', 'superslice' ) );
@@ -176,8 +183,12 @@ add_filter( 'render_block', function ( $html, $block, $instance = null ) {
 
 /* ---------- Where the box is placed, for the admin ---------- */
 
-function superslice_quote_products() {
-	return get_posts( array( 'post_type' => 'product', 'post_status' => array( 'publish', 'draft', 'private' ), 'numberposts' => 50, 'fields' => 'ids', 'meta_key' => '_superslice_quote', 'meta_value' => 'yes' ) ); // phpcs:ignore WordPress.DB.SlowDBQuery -- runs on one admin page, capped at 50
+/** Products ticked "Quote with Superslice": the simple ones, which get the box, or with $simple false the others, which can't. */
+function superslice_quote_products( $simple = true ) {
+	$ids = get_posts( array( 'post_type' => 'product', 'post_status' => array( 'publish', 'draft', 'private' ), 'numberposts' => 50, 'fields' => 'ids', 'meta_key' => '_superslice_quote', 'meta_value' => 'yes' ) ); // phpcs:ignore WordPress.DB.SlowDBQuery -- runs on admin pages, capped at 50
+	return array_values( array_filter( $ids, function ( $id ) use ( $simple ) {
+		return ( 'simple' === WC_Product_Factory::get_product_type( $id ) ) === $simple;
+	} ) );
 }
 
 // Other published pages and posts with the block or the shortcode on them.
@@ -238,9 +249,13 @@ function superslice_rest_quote( WP_REST_Request $request ) {
 		return superslice_quote_error( 'too_big', 413 );
 	}
 	$name = sanitize_file_name( $file['name'] );
-	if ( UPLOAD_ERR_OK !== $file['error'] || ! in_array( strtolower( pathinfo( $name, PATHINFO_EXTENSION ) ), SUPERSLICE_EXTENSIONS, true ) || ! is_uploaded_file( $file['tmp_name'] ) ) {
+	if ( UPLOAD_ERR_OK !== $file['error'] || ! in_array( strtolower( pathinfo( $name, PATHINFO_EXTENSION ) ), superslice_extensions(), true ) || ! is_uploaded_file( $file['tmp_name'] ) ) {
 		return superslice_quote_error( 'wrong_type' );
 	}
+	// The product the box sits on, which the cart sells the quote as; 0, or one that isn't a published quote product,
+	// means the "3D print" product.
+	$product = absint( $request->get_param( 'product' ) );
+	$product = $product && 'publish' === get_post_status( $product ) && superslice_is_quote_product( $product ) ? $product : 0;
 	if ( ! superslice_allow_quote( (int) $setup['quotes_per_hour'] ) ) {
 		return superslice_quote_error( 'busy_store', 429 );
 	}
@@ -258,14 +273,15 @@ function superslice_rest_quote( WP_REST_Request $request ) {
 	// those bytes are never saved here. An STL upload is read only for its rebuild, so its bytes are freed once it returns.
 	$clean = $is_stl ? superslice_clean_stl( file_get_contents( $file['tmp_name'] ), $q['scale'] ) : superslice_clean_3mf( $file['tmp_name'] ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- reads the shopper's upload from PHP's temp folder
 	if ( ! is_string( $clean ) ) {
-		$code = is_wp_error( $clean ) ? $clean->get_error_code() : 'wrong_type';
+		// The extension is right by now, so a file that can't be rebuilt is one we couldn't read.
+		$code = is_wp_error( $clean ) && 'wrong_type' !== $clean->get_error_code() ? $clean->get_error_code() : 'unreadable';
 		return superslice_quote_error( $code, 'too_big' === $code ? 413 : ( 'busy' === $code ? 503 : 400 ) );
 	}
 	$kept = superslice_keep_file( $name, $clean );
 	if ( ! $kept ) {
 		return superslice_quote_error( 'busy', 503 );
 	}
-	$token = superslice_start_quote( $setup, $q['material'], $name, $is_stl || ! $q['picks']['from_file'] ? $clean : file_get_contents( $file['tmp_name'] ), $kept, $q['metadata'], $q['picks'] ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- reads the shopper's upload from PHP's temp folder
+	$token = superslice_start_quote( $setup, $q['material'], $name, $is_stl || ! $q['picks']['from_file'] ? $clean : file_get_contents( $file['tmp_name'] ), $kept, $q['metadata'], $q['picks'], $product ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- reads the shopper's upload from PHP's temp folder
 	if ( is_wp_error( $token ) ) {
 		wp_delete_file( superslice_kept_path( $kept ) );
 		list( $code, $status ) = superslice_refusal( $token );
@@ -283,13 +299,24 @@ function superslice_rest_poll( WP_REST_Request $request ) {
 	return superslice_quote_view( $token, $quote );
 }
 
-// The nonce the Add to cart form posts back, asked for once a quote is priced: a page with the box may be cached, so it
-// can't be printed into it. Made for the visitor as WordPress sees them, logged in or not.
+// The nonce the Add to cart form posts back, asked for by the box: a page with the box may be cached, so it can't be
+// printed into it. A guest gets the shop's session cookie first, so their nonce is theirs alone, not every guest's.
 function superslice_cart_nonce() {
+	if ( null === WC()->session ) {
+		wc_load_cart();
+	}
+	if ( ! is_user_logged_in() && ! WC()->session->has_session() ) {
+		WC()->session->set_customer_session_cookie( true );
+	}
 	wp_send_json_success( wp_create_nonce( 'superslice_add_quote' ) );
 }
 add_action( 'wp_ajax_superslice_cart_nonce', 'superslice_cart_nonce' );
 add_action( 'wp_ajax_nopriv_superslice_cart_nonce', 'superslice_cart_nonce' );
+
+// WordPress makes one nonce for all logged-out visitors; this one is made for the guest's shop session instead.
+add_filter( 'nonce_user_logged_out', function ( $uid, $action ) {
+	return 'superslice_add_quote' === $action && function_exists( 'WC' ) && WC()->session && WC()->session->has_session() ? WC()->session->get_customer_id() : $uid;
+}, 10, 2 );
 
 /* ---------- The cart: the quoted price, from the stored quote only ---------- */
 
@@ -319,15 +346,21 @@ function superslice_print_product_id() {
 	return $id;
 }
 
-/** A quote the cart can sell: priced, in the shop's currency, and priced less than SUPERSLICE_QUOTE_TTL ago. */
+/**
+ * A quote the cart can sell: priced, in the shop's currency, and priced less than SUPERSLICE_QUOTE_TTL ago. Quotes from
+ * 1.0.8 have no pricing time; the stored quote they come from lasts no longer than that anyway.
+ */
 function superslice_sellable( $quote ) {
-	return is_array( $quote ) && isset( $quote['status'], $quote['currency'], $quote['priced_at'] ) && 'priced' === $quote['status']
-		&& superslice_currency() === $quote['currency'] && $quote['priced_at'] + SUPERSLICE_QUOTE_TTL > time() ? $quote : null;
+	return is_array( $quote ) && isset( $quote['status'], $quote['currency'], $quote['price'] ) && 'priced' === $quote['status']
+		&& superslice_currency() === $quote['currency'] && ( ! isset( $quote['priced_at'] ) || $quote['priced_at'] + SUPERSLICE_QUOTE_TTL > time() ) ? $quote : null;
 }
 
-/** The quote a cart line carries, copied in when it was added, while it can still be sold. */
+/** The quote a cart line carries, copied in when it was added (a 1.0.8 line has only the stored one), while it can still be sold. */
 function superslice_cart_quote( array $item ) {
-	return superslice_sellable( isset( $item['superslice']['quote'] ) ? $item['superslice']['quote'] : null );
+	if ( isset( $item['superslice']['quote'] ) ) {
+		return superslice_sellable( $item['superslice']['quote'] );
+	}
+	return empty( $item['superslice']['id'] ) ? null : superslice_sellable( superslice_get_quote( $item['superslice']['id'] ) );
 }
 
 add_action( 'wp_loaded', function () {
@@ -356,10 +389,14 @@ add_action( 'wp_loaded', function () {
 	}
 	$qty  = isset( $_POST['quantity'] ) ? max( 1, min( 100, (int) $_POST['quantity'] ) ) : 1;
 	$note = isset( $_POST['note'] ) ? mb_substr( sanitize_textarea_field( wp_unslash( $_POST['note'] ) ), 0, 500 ) : '';
-	$pid  = isset( $_POST['superslice_product'] ) ? absint( $_POST['superslice_product'] ) : 0;
-	// A product-page quote is sold as that product, so its name, image and tax class reach the order. The price still
-	// comes from the stored quote, so any product the shopper names here is only trusted if the copartner ticked it.
-	$pid = $pid && superslice_is_quote_product( $pid ) ? $pid : superslice_print_product_id();
+	// A product-page quote is sold as that product, so its name, image and tax class reach the order. The quote names it
+	// since 1.0.9; a quote from 1.0.8 takes the one the form names, trusted only if the copartner ticked it.
+	if ( isset( $quote['product'] ) ) {
+		$pid = (int) $quote['product'];
+	} else {
+		$pid = isset( $_POST['superslice_product'] ) ? absint( $_POST['superslice_product'] ) : 0;
+	}
+	$pid = $pid && 'publish' === get_post_status( $pid ) && superslice_is_quote_product( $pid ) ? $pid : superslice_print_product_id();
 	// The line keeps its own copy of the quote, so the price holds even if the stored quote is gone before checkout.
 	$added = WC()->cart->add_to_cart( $pid, $qty, 0, array(), array( 'superslice' => array( 'id' => $id, 'note' => $note, 'quote' => $quote ), 'unique_key' => $id ) );
 	wp_safe_redirect( $added ? wc_get_cart_url() : $back );
@@ -394,11 +431,21 @@ add_action( 'woocommerce_before_calculate_totals', function ( $cart ) {
 } );
 
 // Several copies of one quote pay its once-per-order charges once, and the smallest order covers them all together.
+// They are taxed as the print is. WooCommerce adds tax on top of a fee, so where prices include tax a fee is given
+// without it, netted the way the print's own price is, and the shopper pays what the quote said.
 add_action( 'woocommerce_cart_calculate_fees', function ( $cart ) {
 	foreach ( $cart->get_cart() as $item ) {
 		$quote = empty( $item['superslice']['id'] ) ? null : superslice_cart_quote( $item );
 		if ( ! $quote ) {
 			continue;
+		}
+		$product = $item['data'];
+		$taxable = $product->is_taxable();
+		$class   = $product->get_tax_class();
+		$rates   = array();
+		if ( $taxable && wc_prices_include_tax() ) {
+			// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals -- WooCommerce's own filter, read as its cart does
+			$rates = apply_filters( 'woocommerce_adjust_non_base_location_prices', true ) ? WC_Tax::get_rates( $class, $cart->get_customer() ) : WC_Tax::get_base_tax_rates( $class );
 		}
 		$lines = superslice_order_lines( $quote['price'], $item['quantity'] );
 		$fees  = array(
@@ -409,11 +456,13 @@ add_action( 'woocommerce_cart_calculate_fees', function ( $cart ) {
 		);
 		foreach ( $fees as $k => $label ) {
 			if ( $lines[ $k ] > 0 ) {
+				$amount = superslice_from_minor( $lines[ $k ], $quote['currency'] );
 				$cart->fees_api()->add_fee( array(
-					'id'      => 'superslice-' . $k . '-' . $item['superslice']['id'],
-					'name'    => sprintf( $label, $quote['file'] ),
-					'amount'  => superslice_from_minor( $lines[ $k ], $quote['currency'] ),
-					'taxable' => true,
+					'id'        => 'superslice-' . $k . '-' . $item['superslice']['id'],
+					'name'      => sprintf( $label, $quote['file'] ),
+					'amount'    => $rates ? $amount - array_sum( WC_Tax::calc_tax( $amount, $rates, true ) ) : $amount,
+					'taxable'   => $taxable,
+					'tax_class' => $class,
 				) );
 			}
 		}
@@ -427,26 +476,23 @@ add_action( 'woocommerce_checkout_create_order_fee_item', function ( $item, $fee
 	}
 	$parts = explode( '-', $fee->id );
 	foreach ( WC()->cart->get_cart() as $line ) {
-		if ( isset( $line['superslice']['id'], $line['superslice']['quote']['slice_id'] ) && end( $parts ) === $line['superslice']['id'] ) {
-			$item->add_meta_data( '_superslice_slice_id', $line['superslice']['quote']['slice_id'], true );
+		$quote = isset( $line['superslice']['id'] ) && end( $parts ) === $line['superslice']['id'] ? superslice_cart_quote( $line ) : null;
+		if ( $quote ) {
+			$item->add_meta_data( '_superslice_slice_id', $quote['slice_id'], true );
 		}
 	}
 }, 10, 3 );
 
-// The quote's details as label/value pairs, for the cart, checkout and order.
+// The quote's details as label/value pairs, for the cart, checkout and order. The shopper's note is kept apart.
 function superslice_quote_details( array $item ) {
 	$quote = superslice_cart_quote( $item );
 	if ( ! $quote ) {
 		return array();
 	}
-	$rows = array_merge( array( array( __( 'File', 'superslice' ), $quote['file'] ) ), superslice_quote_specs( $quote ), array(
+	return array_merge( array( array( __( 'File', 'superslice' ), $quote['file'] ) ), superslice_quote_specs( $quote ), array(
 		array( __( 'Print time', 'superslice' ), superslice_duration( $quote['time'] ) ),
 		array( __( 'Material used', 'superslice' ), sprintf( /* translators: %s: grams */ __( '%s g', 'superslice' ), number_format_i18n( $quote['grams'], 1 ) ) ),
 	) );
-	if ( $item['superslice']['note'] ) {
-		$rows[] = array( __( 'Note', 'superslice' ), $item['superslice']['note'] );
-	}
-	return $rows;
 }
 
 add_filter( 'woocommerce_get_item_data', function ( $data, $item ) {
@@ -455,6 +501,9 @@ add_filter( 'woocommerce_get_item_data', function ( $data, $item ) {
 	}
 	foreach ( superslice_quote_details( $item ) as $row ) {
 		$data[] = array( 'key' => $row[0], 'value' => $row[1] );
+	}
+	if ( ! empty( $item['superslice']['note'] ) ) {
+		$data[] = array( 'key' => __( 'Note', 'superslice' ), 'value' => $item['superslice']['note'] );
 	}
 	return $data;
 }, 10, 2 );
@@ -470,7 +519,30 @@ add_action( 'woocommerce_checkout_create_order_line_item', function ( $order_ite
 	$order_item->add_meta_data( '_superslice_quote_id', $values['superslice']['id'] );
 	$order_item->add_meta_data( '_superslice_slice_id', $quote ? $quote['slice_id'] : '' );
 	$order_item->add_meta_data( '_superslice_file', $quote ? basename( (string) $quote['path'] ) : '' );
+	if ( ! empty( $values['superslice']['note'] ) ) {
+		$order_item->add_meta_data( '_superslice_note', $values['superslice']['note'] );
+	}
 }, 10, 3 );
+
+// The note sits under a fixed key, so the privacy tools can find it in any language; it shows under its translated label.
+add_filter( 'woocommerce_order_item_get_formatted_meta_data', function ( $meta, $item ) {
+	foreach ( $meta as $m ) {
+		if ( '_superslice_note' === $m->key ) {
+			$m->display_key = __( 'Note', 'superslice' );
+			return $meta;
+		}
+	}
+	$note = $item->get_meta( '_superslice_note' );
+	if ( is_string( $note ) && '' !== $note ) {
+		$meta['superslice_note'] = (object) array(
+			'key'           => '_superslice_note',
+			'value'         => $note,
+			'display_key'   => __( 'Note', 'superslice' ),
+			'display_value' => wpautop( make_clickable( esc_html( $note ) ) ),
+		);
+	}
+	return $meta;
+}, 10, 2 );
 
 /* ---------- The order: the shopper's file, for the shop ---------- */
 
@@ -505,8 +577,7 @@ add_action( 'admin_post_superslice_file', function () {
 	}
 	$name = superslice_kept_name( $path );
 	// Anything another plugin printed would end up inside the file.
-	while ( ob_get_level() ) {
-		ob_end_clean();
+	while ( ob_get_level() && ob_end_clean() ) {
 	}
 	nocache_headers();
 	header( 'Content-Type: application/octet-stream' );
@@ -539,30 +610,87 @@ add_action( 'woocommerce_email_after_order_table', function ( $order, $sent_to_a
 
 /* ---------- Privacy ---------- */
 
-// Erasing an order's personal data takes its 3D files and the shopper's notes with it.
+/** The shopper's note on an order line: under its own key since 1.0.9, before that under its label in the checkout's language. */
+function superslice_item_note( $item ) {
+	foreach ( array_unique( array( '_superslice_note', 'Note', __( 'Note', 'superslice' ) ) ) as $key ) {
+		$note = $item->get_meta( $key );
+		if ( is_string( $note ) && '' !== $note ) {
+			return $note;
+		}
+	}
+	return '';
+}
+
+// A personal data export lists each order's 3D file names and notes for the shop.
+add_filter( 'woocommerce_privacy_export_order_personal_data_props', function ( $props ) {
+	$props['superslice_files'] = __( '3D files', 'superslice' );
+	$props['superslice_notes'] = __( 'Notes for the shop', 'superslice' );
+	return $props;
+} );
+
+add_filter( 'woocommerce_privacy_export_order_personal_data_prop', function ( $value, $prop, $order ) {
+	if ( 'superslice_files' !== $prop && 'superslice_notes' !== $prop ) {
+		return $value;
+	}
+	$out = array();
+	foreach ( $order->get_items() as $item ) {
+		if ( $item->get_meta( '_superslice_quote_id' ) ) {
+			$out[] = 'superslice_files' === $prop ? superslice_kept_name( $item->get_meta( '_superslice_file' ) ) : superslice_item_note( $item );
+		}
+	}
+	return implode( ', ', array_filter( $out ) );
+}, 10, 3 );
+
+// Erasing an order's personal data takes its 3D files and the shopper's notes with it. A file another order still
+// uses stays, and so does every file when the orders can't be read.
 add_action( 'woocommerce_privacy_remove_order_personal_data', function ( $order ) {
+	$kept = array();
 	foreach ( $order->get_items() as $item ) {
 		if ( ! $item->get_meta( '_superslice_quote_id' ) ) {
 			continue;
 		}
-		$kept = superslice_kept_path( $item->get_meta( '_superslice_file' ) );
-		if ( $kept ) {
-			wp_delete_file( $kept );
+		$path = superslice_kept_path( $item->get_meta( '_superslice_file' ) );
+		if ( $path ) {
+			$kept[] = $path;
 		}
 		$item->delete_meta_data( '_superslice_file' );
-		// The note is stored under its label, in the language of whoever checked out.
-		foreach ( array_unique( array( 'Note', __( 'Note', 'superslice' ) ) ) as $key ) {
+		foreach ( array_unique( array( '_superslice_note', 'Note', __( 'Note', 'superslice' ) ) ) as $key ) {
 			$item->delete_meta_data( $key );
 		}
 		$item->save();
+	}
+	$used = $kept ? superslice_referenced_files() : array();
+	foreach ( $kept as $path ) {
+		if ( is_array( $used ) && ! isset( $used[ basename( $path ) ] ) ) {
+			wp_delete_file( $path );
+		}
 	}
 } );
 
 add_action( 'admin_init', function () {
 	$text = array(
 		__( 'When a visitor asks for a 3D print quote, this site sends the 3D file, its file name, the print options they chose and the site address to Superslice (api.superslice.co), which prices it. Superslice keeps its copy as its privacy policy says: https://superslice.co/privacy', 'superslice' ),
-		__( "This site keeps a copy of every file sent for a quote in wp-content/uploads/superslice. A file that couldn't be priced is deleted at once, and one no order uses about 8 days after it was priced. Files in orders stay with the order, also after the Superslice plugin is removed.", 'superslice' ),
+		__( "This site keeps a copy of each 3D file a visitor sends for a quote, rebuilt from the model's shapes alone, in the superslice folder of its uploads directory. A file that couldn't be priced is deleted at once, and one that no order uses about 8 days after it was priced. Files in orders stay with the order, also after the plugin is removed, and are deleted when the order's personal data is erased. The file name and any note the visitor writes for the shop are saved in the order.", 'superslice' ),
 		__( "To limit how many quotes one visitor can ask for in an hour, this site keeps a hash of the visitor's IP address for about a day.", 'superslice' ),
 	);
 	wp_add_privacy_policy_content( 'Superslice', '<p>' . implode( '</p><p>', array_map( 'esc_html', $text ) ) . '</p>' );
+} );
+
+/* ---------- Search engines ---------- */
+
+// The "3D print" product only carries quotes into the cart, so it stays out of sitemaps and search results.
+add_filter( 'wp_sitemaps_posts_query_args', function ( $args, $post_type ) {
+	$id = (int) get_option( 'superslice_print_product' );
+	if ( 'product' === $post_type && $id ) {
+		$args['post__not_in'] = array_merge( isset( $args['post__not_in'] ) ? (array) $args['post__not_in'] : array(), array( $id ) ); // phpcs:ignore WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in -- one id, on sitemap pages only
+	}
+	return $args;
+}, 10, 2 );
+
+add_filter( 'wp_robots', function ( $robots ) {
+	$id = (int) get_option( 'superslice_print_product' );
+	if ( $id && is_singular( 'product' ) && get_queried_object_id() === $id ) {
+		$robots['noindex'] = true;
+	}
+	return $robots;
 } );

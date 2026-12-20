@@ -176,18 +176,30 @@ function superslice_has_placement( array $setup ) {
 /* ---------- Quoting: the box uploads here, then polls until the file is priced ---------- */
 
 add_action( 'rest_api_init', function () {
-	// Open to anyone: shoppers have no login, and a nonce baked into a cached page goes stale. The hourly limits and file checks protect it.
+	// Open to anyone: shoppers have no login, and a nonce baked into a cached page goes stale. The hourly limits and file
+	// checks protect the upload; the poll is public because its 96-bit random token is the access check.
 	register_rest_route( 'superslice/v1', '/quote', array(
 		'methods'             => 'POST',
-		'callback'            => 'superslice_rest_quote',
+		'callback'            => function ( WP_REST_Request $request ) {
+			return superslice_rest_private( superslice_rest_quote( $request ) );
+		},
 		'permission_callback' => '__return_true',
 	) );
 	register_rest_route( 'superslice/v1', '/quote/(?P<id>[a-z0-9]+)', array(
 		'methods'             => 'GET',
-		'callback'            => 'superslice_rest_poll',
+		'callback'            => function ( WP_REST_Request $request ) {
+			return superslice_rest_private( superslice_rest_poll( $request ) );
+		},
 		'permission_callback' => '__return_true',
 	) );
 } );
+
+// A quote and its token are one visitor's own, so no cache in between may keep them.
+function superslice_rest_private( $result ) {
+	$response = rest_ensure_response( is_wp_error( $result ) ? rest_convert_error_to_response( $result ) : $result );
+	$response->header( 'Cache-Control', 'no-store, private' );
+	return $response;
+}
 
 function superslice_quote_error( $code, $status = 400 ) {
 	return new WP_Error( 'superslice_' . $code, superslice_shopper_error( $code ), array( 'status' => $status ) );
@@ -214,7 +226,8 @@ function superslice_rest_quote( WP_REST_Request $request ) {
 		return superslice_quote_error( 'busy_store', 429 );
 	}
 	$field = function ( $k ) use ( $request ) {
-		return sanitize_text_field( (string) $request->get_param( $k ) );
+		$v = $request->get_param( $k );
+		return is_scalar( $v ) ? sanitize_text_field( (string) $v ) : '';
 	};
 	$q = superslice_quote_from_fields( $setup, $offer, $field, $name, 'woocommerce-storefront' );
 	if ( null === $q['scale'] ) {

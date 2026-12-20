@@ -22,8 +22,8 @@ function superslice_connect_callback() {
 
 /** Sends the copartner to the console with a fresh state and PKCE challenge, both remembered for 15 minutes. */
 function superslice_do_connect() {
-	$state    = wp_generate_password( 32, false );
-	$verifier = wp_generate_password( 64, false );
+	$state    = bin2hex( random_bytes( 16 ) );
+	$verifier = bin2hex( random_bytes( 32 ) );
 	set_transient( 'superslice_connect_' . $state, array( 'verifier' => $verifier, 'user' => get_current_user_id() ), SUPERSLICE_CONNECT_TTL );
 	$url = add_query_arg( array_map( 'rawurlencode', array(
 		'site'      => home_url(),

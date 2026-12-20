@@ -1,10 +1,12 @@
 <?php
-// Every form posts here. One nonce check, one capability check, then a handler from the table that returns where to go next.
+// Every form posts here. One nonce check for the form's action, one capability check, then a handler from the table that
+// returns where to go next.
 defined( 'ABSPATH' ) || exit;
 
 add_action( 'admin_post_superslice', 'superslice_dispatch' );
 function superslice_dispatch() {
-	check_admin_referer( 'superslice' );
+	$do = isset( $_POST['do'] ) ? sanitize_key( wp_unslash( $_POST['do'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- nonce checked on the next line
+	check_admin_referer( 'superslice_' . $do );
 	if ( ! current_user_can( SUPERSLICE_CAP ) ) {
 		wp_die( esc_html__( 'You are not allowed to do that.', 'superslice' ), 403 );
 	}
@@ -21,7 +23,6 @@ function superslice_dispatch() {
 		'add_preset'    => 'superslice_do_add_preset',
 		'delete_preset' => 'superslice_do_delete_preset',
 	);
-	$do = sanitize_key( superslice_in( 'do' ) );
 	if ( ! isset( $handlers[ $do ] ) ) {
 		wp_die( esc_html__( 'Unknown action.', 'superslice' ), 400 );
 	}
@@ -43,6 +44,11 @@ function superslice_dispatch() {
 function superslice_in( $key, $default = '' ) {
 	// phpcs:ignore WordPress.Security.NonceVerification.Missing -- the nonce is checked in superslice_dispatch
 	return isset( $_POST[ $key ] ) ? map_deep( wp_unslash( $_POST[ $key ] ), 'sanitize_text_field' ) : $default;
+}
+
+/** A field read as text: an array sent where one value belongs reads as ''. */
+function superslice_text( $value ) {
+	return is_scalar( $value ) ? (string) $value : '';
 }
 
 /** An uploaded file of the verified request: { name, bytes }, null when none was sent, or an error code. */
@@ -88,11 +94,11 @@ function superslice_colours_from( array $row ) {
 		}
 	};
 	foreach ( isset( $row['colours'] ) ? (array) $row['colours'] : array() as $v ) {
-		$parts = explode( '|', $v, 2 );
+		$parts = explode( '|', superslice_text( $v ), 2 );
 		$add( $parts[0], isset( $parts[1] ) ? $parts[1] : '' );
 	}
 	if ( ! empty( $row['new_name'] ) ) {
-		$add( $row['new_name'], isset( $row['new_hex'] ) ? $row['new_hex'] : '' );
+		$add( superslice_text( $row['new_name'] ), isset( $row['new_hex'] ) ? superslice_text( $row['new_hex'] ) : '' );
 	}
 	return $out;
 }
@@ -109,7 +115,7 @@ function superslice_do_printers() {
 	$in   = (array) superslice_in( 'info' );
 	foreach ( superslice_material_labels( $setup ) as $i => $label ) {
 		$row            = isset( $in[ $i ] ) ? (array) $in[ $i ] : array();
-		$info[ $label ] = array( 'name' => isset( $row['name'] ) ? mb_substr( trim( $row['name'] ), 0, 60 ) : '', 'colours' => superslice_colours_from( $row ) );
+		$info[ $label ] = array( 'name' => isset( $row['name'] ) ? mb_substr( trim( superslice_text( $row['name'] ) ), 0, 60 ) : '', 'colours' => superslice_colours_from( $row ) );
 	}
 
 	// Picking just one quality or infill would be a choice with nothing to choose, so it means all.
@@ -192,32 +198,34 @@ function superslice_do_prices() {
 		$cases = array();
 		foreach ( isset( $l['cases'] ) ? (array) $l['cases'] : array() as $c ) {
 			$c      = (array) $c;
-			$key    = isset( $c['key'] ) ? $c['key'] : '';
-			$amount = trim( isset( $c['amount'] ) ? $c['amount'] : '' );
+			$key    = isset( $c['key'] ) ? superslice_text( $c['key'] ) : '';
+			$amount = trim( isset( $c['amount'] ) ? superslice_text( $c['amount'] ) : '' );
 			$case   = isset( $kept[ $key ] ) ? array( 'on' => 'kept', 'variation' => $kept[ $key ], 'amount' => $amount ) : superslice_case_from_key( $key, $amount, $offer );
 			if ( $case ) {
 				$cases[] = $case;
 			}
 		}
 		$lines[] = array(
-			'name'   => trim( isset( $l['name'] ) ? $l['name'] : '' ),
+			'name'   => trim( isset( $l['name'] ) ? superslice_text( $l['name'] ) : '' ),
 			'basis'  => isset( $l['basis'] ) && isset( $basis[ $l['basis'] ] ) ? $l['basis'] : 'order',
-			'amount' => trim( isset( $l['amount'] ) ? $l['amount'] : '' ),
+			'amount' => trim( isset( $l['amount'] ) ? superslice_text( $l['amount'] ) : '' ),
 			'cases'  => $cases,
 		);
 	}
-	$minimum = trim( superslice_in( 'minimum' ) );
-	$op      = (string) superslice_in( 'op' );
+	$minimum = trim( superslice_text( superslice_in( 'minimum' ) ) );
+	$op      = superslice_text( superslice_in( 'op' ) );
 
 	if ( '' !== $op ) {
 		// Adding or removing a row keeps what was typed as an unsaved draft until Save checks it.
-		$parts = explode( ':', $op );
+		// "remove:2", "remove_case:2:0", "add_case:2" or "add:packing"; an index that isn't digits matches no line.
+		$parts = array_pad( explode( ':', $op, 3 ), 3, '' );
+		$at    = ctype_digit( $parts[1] ) ? (int) $parts[1] : -1;
 		if ( 'remove' === $parts[0] ) {
-			unset( $lines[ (int) $parts[1] ] );
-		} elseif ( 'remove_case' === $parts[0] && isset( $lines[ (int) $parts[1] ] ) ) {
-			array_splice( $lines[ (int) $parts[1] ]['cases'], (int) $parts[2], 1 );
-		} elseif ( 'add_case' === $parts[0] && isset( $lines[ (int) $parts[1] ] ) ) {
-			$l    = &$lines[ (int) $parts[1] ];
+			unset( $lines[ $at ] );
+		} elseif ( 'remove_case' === $parts[0] && isset( $lines[ $at ] ) && ctype_digit( $parts[2] ) ) {
+			array_splice( $lines[ $at ]['cases'], (int) $parts[2], 1 );
+		} elseif ( 'add_case' === $parts[0] && isset( $lines[ $at ] ) ) {
+			$l    = &$lines[ $at ];
 			$used = array_map( 'superslice_case_key', $l['cases'] );
 			foreach ( superslice_case_options( $offer ) as $key => $label ) {
 				if ( ! in_array( $key, $used, true ) ) {
@@ -279,7 +287,7 @@ function superslice_extras() {
 
 function superslice_do_quote_box() {
 	$back = array( 'to' => superslice_url( 'superslice-quote-box' ) );
-	$n    = (int) round( (float) superslice_in( 'quotes_per_hour' ) );
+	$n    = (int) round( (float) superslice_text( superslice_in( 'quotes_per_hour' ) ) );
 	if ( $n < 1 || $n > 1000 ) {
 		return $back + array( 'flash' => array( 'error', __( 'Quotes per hour must be a number from 1 to 1000.', 'superslice' ) ) );
 	}
@@ -301,7 +309,7 @@ function superslice_do_test_quote() {
 	}
 	$file  = $file ? $file : array( 'name' => 'sample-box.stl', 'bytes' => superslice_box_stl() );
 	$field = function ( $k ) {
-		return (string) superslice_in( $k );
+		return superslice_text( superslice_in( $k ) );
 	};
 	$q = superslice_quote_from_fields( $setup, $offer, $field, $file['name'], 'woocommerce-admin-test' );
 	if ( null === $q['scale'] ) {
@@ -322,6 +330,9 @@ function superslice_do_test_quote() {
 
 function superslice_do_create_page() {
 	$setup = superslice_setup();
+	if ( ! current_user_can( 'publish_pages' ) ) {
+		return array( 'to' => superslice_url( 'superslice-quote-box' ), 'flash' => array( 'error', __( "Your account can't publish pages. Ask an administrator to create the quote page.", 'superslice' ) ) );
+	}
 	if ( ! superslice_quote_page_live( $setup ) ) {
 		$id = wp_insert_post( array(
 			'post_type'    => 'page',
@@ -357,7 +368,10 @@ function superslice_do_add_preset() {
 	$form = array( 'file' => array( $file['name'], $file['bytes'] ) );
 	// PrusaSlicer's .ini files name their slicer; every other file needs it picked.
 	if ( 'ini' !== strtolower( pathinfo( $file['name'], PATHINFO_EXTENSION ) ) ) {
-		$form['slicer'] = superslice_in( 'slicer' );
+		$form['slicer'] = superslice_text( superslice_in( 'slicer' ) );
+		if ( ! isset( superslice_slicers()[ $form['slicer'] ] ) ) {
+			return $back + array( 'flash' => array( 'error', __( 'Pick the slicer the profile is from.', 'superslice' ) ) );
+		}
 	}
 	$r = superslice_api( 'POST', '/v1/presets', null, $form );
 	if ( is_wp_error( $r ) ) {

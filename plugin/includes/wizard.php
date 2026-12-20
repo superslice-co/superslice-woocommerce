@@ -323,7 +323,7 @@ function superslice_step_pricing() {
 }
 
 function superslice_save_pricing( array $setup ) {
-	$v = array( 'gram' => trim( superslice_in( 'gram' ) ), 'hour' => trim( superslice_in( 'hour' ) ), 'minimum' => trim( superslice_in( 'minimum' ) ) );
+	$v = array( 'gram' => trim( superslice_text( superslice_in( 'gram' ) ) ), 'hour' => trim( superslice_text( superslice_in( 'hour' ) ) ), 'minimum' => trim( superslice_text( superslice_in( 'minimum' ) ) ) );
 	foreach ( $v as $x ) {
 		if ( ! superslice_is_number( $x ) ) {
 			return array( 'error' => __( "Enter a number in each box. Use 0 for anything you don't charge.", 'superslice' ) );

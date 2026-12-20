@@ -387,7 +387,7 @@ function superslice_start_quote( array $setup, array $material, $filename, $byte
 	if ( is_wp_error( $slice ) ) {
 		return $slice;
 	}
-	$token = strtolower( wp_generate_password( 24, false ) ); // lowercase: tokens pass through sanitize_key on the way back
+	$token = bin2hex( random_bytes( 12 ) ); // lowercase hex: tokens pass through sanitize_key on the way back
 	$quote = array(
 		'slice_id' => $slice['id'],
 		'source'   => $metadata['source'],
@@ -407,12 +407,14 @@ function superslice_get_quote( $token ) {
 	return is_array( $quote ) && isset( $quote['slice_id'], $quote['status'] ) ? $quote : false;
 }
 
-/** The stored quote, asking the API once more while it's still being priced. */
+/** The stored quote, asking the API once more while it's still being priced, at most every 2 seconds per quote. */
 function superslice_refresh_quote( $token ) {
 	$quote = superslice_get_quote( $token );
-	if ( ! $quote || 'pricing' !== $quote['status'] ) {
+	$lock  = 'superslice_lock_' . sanitize_key( $token );
+	if ( ! $quote || 'pricing' !== $quote['status'] || get_transient( $lock ) ) {
 		return $quote;
 	}
+	set_transient( $lock, 1, 2 );
 	$slice = superslice_api( 'GET', '/v1/slices/' . rawurlencode( $quote['slice_id'] ) );
 	return is_wp_error( $slice ) ? $quote : superslice_absorb( sanitize_key( $token ), $quote, $slice );
 }

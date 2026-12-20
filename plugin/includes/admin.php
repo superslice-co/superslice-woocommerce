@@ -100,7 +100,7 @@ function superslice_card_end() {
 	echo '</div></div>';
 }
 
-// Every form posts to admin-post.php with a nonce; the action name picks the handler in actions.php.
+// Every form posts to admin-post.php with a nonce for its own action; the action name picks the handler in actions.php.
 function superslice_form( $do, $extra = array(), $attrs = array() ) {
 	echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"';
 	foreach ( $attrs as $k => $v ) {
@@ -111,7 +111,7 @@ function superslice_form( $do, $extra = array(), $attrs = array() ) {
 	foreach ( $extra as $k => $v ) {
 		echo '<input type="hidden" name="' . esc_attr( $k ) . '" value="' . esc_attr( $v ) . '">';
 	}
-	wp_nonce_field( 'superslice' );
+	wp_nonce_field( 'superslice_' . $do );
 }
 
 function superslice_badge( $tone, $text ) {

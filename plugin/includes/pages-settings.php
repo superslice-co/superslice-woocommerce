@@ -461,13 +461,16 @@ function superslice_page_presets() {
 			foreach ( 'failed' === $p['status'] ? $p['releases'] : array() as $r ) {
 				$reason = ! empty( $r['error']['message'] ) ? $r['error']['message'] : $reason;
 			}
-			echo '<div class="superslice-row superslice-row-place"><div><strong>' . esc_html( $p['name'] ) . '</strong><br><span class="superslice-muted">' . esc_html( $kind[ $p['kind'] ][0] . '. ' . $kind[ $p['kind'] ][1] ) . '</span>';
+			// A kind or status a newer API adds reads as a plain profile that is being checked.
+			$k = isset( $kind[ $p['kind'] ] ) ? $kind[ $p['kind'] ] : array( __( 'Profile', 'superslice' ), '' );
+			$s = isset( $status[ $p['status'] ] ) ? $status[ $p['status'] ] : $status['validating'];
+			echo '<div class="superslice-row superslice-row-place"><div><strong>' . esc_html( $p['name'] ) . '</strong><br><span class="superslice-muted">' . esc_html( trim( $k[0] . '. ' . $k[1] ) ) . '</span>';
 			if ( 'failed' === $p['status'] ) {
 				/* translators: %s: the slicer's message */
 				echo '<br><span class="superslice-error">' . esc_html( __( "The slicer couldn't load it.", 'superslice' ) . ( $reason ? ' ' . sprintf( __( 'It said: "%s".', 'superslice' ), $reason ) : '' ) . ' ' . __( 'Fix it in your slicer, export it again, delete this one and upload the new file.', 'superslice' ) ) . '</span>';
 			}
 			echo '</div><span>';
-			superslice_badge( $status[ $p['status'] ][0], $status[ $p['status'] ][1] );
+			superslice_badge( $s[0], $s[1] );
 			echo '</span>';
 			superslice_form( 'delete_preset', array( 'id' => $p['id'] ), array( 'data-superslice-confirm' => __( 'Delete this profile? Materials that use it are removed from your quote box, so shoppers can\'t pick them any more.', 'superslice' ) ) );
 			/* translators: %s: profile name */

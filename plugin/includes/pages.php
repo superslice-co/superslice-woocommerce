@@ -216,6 +216,8 @@ function superslice_page_quotes() {
 	$status = isset( $_GET['status'] ) ? sanitize_key( wp_unslash( $_GET['status'] ) ) : 'all';
 	$paged  = isset( $_GET['paged'] ) ? max( 1, absint( $_GET['paged'] ) ) : 1;
 	// phpcs:enable
+	$show   = in_array( $show, array( 'all', 'shoppers', 'tests' ), true ) ? $show : 'all';
+	$status = in_array( $status, array( 'all', 'priced', 'failed', 'pricing' ), true ) ? $status : 'all';
 	superslice_page_start( __( 'Quotes', 'superslice' ), '<a class="page-title-action" href="' . esc_url( superslice_url( 'superslice-quote-box' ) . '#superslice-test' ) . '">' . esc_html__( 'Try a test quote', 'superslice' ) . '</a>' );
 	if ( is_wp_error( $all ) ) {
 		superslice_notice( superslice_api_message( $all ) );

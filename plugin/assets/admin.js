@@ -53,8 +53,12 @@
 		var started = Date.now();
 		( function poll() {
 			fetch( box.getAttribute( 'data-superslice-poll' ) )
-				.then( function ( r ) { return r.json(); } )
+				.then( function ( r ) {
+					if ( ! r.ok ) { window.location.reload(); return null; }
+					return r.json();
+				} )
 				.then( function ( q ) {
+					if ( ! q ) { return; }
 					if ( q.status && q.status !== 'pricing' ) { window.location.reload(); } else if ( Date.now() - started < 600000 ) { setTimeout( poll, 3000 ); }
 				} )
 				.catch( function () { setTimeout( poll, 5000 ); } );

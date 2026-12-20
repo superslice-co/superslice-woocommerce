@@ -8,5 +8,7 @@
 	"description": "Shoppers upload a 3D file and get a price and print time.",
 	"keywords": [ "3d print", "quote", "price" ],
 	"textdomain": "superslice",
-	"editorScript": "file:./editor.js"
+	"editorScript": "file:./editor.js",
+	"style": "superslice-quote-box",
+	"viewScript": "superslice-quote-box"
 }

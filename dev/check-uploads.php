@@ -486,6 +486,32 @@ $out = superslice_clean_stl( str_pad( $php, 80, ' ' ) . substr( $binary, 80 ) );
 check( false !== $out && false === strpos( $out, 'system(' ) && 0 === strpos( $out, 'Superslice' ), 'binary STL with PHP in its header: rewritten with our own header' );
 check( false === superslice_clean_stl( $php ) && false === superslice_clean_stl( '' ), 'PHP or nothing named .stl: turned away' );
 
+// Float bytes chosen to spell a short PHP tag at each place in a float, and a zip end record, across two triangles.
+$record = function ( $at, $text ) {
+	$r = str_repeat( pack( 'g', 1.5 ), 12 );
+	return substr_replace( $r, $text, $at, strlen( $text ) ) . "\0\0";
+};
+$spelled = '';
+foreach ( array( 12, 13, 14, 15, 30 ) as $at ) {
+	$spelled .= $record( $at, '<?=`id`?>' );
+}
+$spelled .= $record( 20, "PK\x05\x06" );
+$spelled  = str_repeat( ' ', 80 ) . pack( 'V', 6 ) . $spelled;
+$out      = superslice_clean_stl( $spelled );
+check( false !== $out && false === strpos( $out, '<?' ) && false === strpos( $out, "PK\x05\x06" ) && ! superslice_has_code( $out ), 'binary STL with floats spelling <?= and a zip end record: rewritten without either' );
+$near = false !== $out && strlen( $out ) === strlen( $spelled );
+for ( $t = 0; $near && $t < 6; $t++ ) {
+	$a = array_values( unpack( 'g12', substr( $spelled, 84 + 50 * $t, 48 ) ) );
+	$b = array_values( unpack( 'g12', substr( $out, 84 + 50 * $t, 48 ) ) );
+	for ( $i = 0; $i < 12; $i++ ) {
+		$near = $near && abs( $a[ $i ] - $b[ $i ] ) <= abs( $a[ $i ] ) / 128;
+	}
+}
+check( $near, 'binary STL with spelled floats: every coordinate within 1/128 of itself' );
+check( false !== $out && superslice_clean_stl( $out ) === $out, 'binary STL with spelled floats: rewriting it again gives the same bytes' );
+$many = superslice_clean_stl( str_repeat( ' ', 80 ) . pack( 'V', 0x3F3C ) . str_repeat( substr( $binary, 84, 50 ), 0x3F3C ) );
+check( false !== $many && 0x3F3D === unpack( 'V', substr( $many, 80, 4 ) )[1] && false === strpos( $many, '<?' ), 'binary STL whose triangle count spells <?: an empty triangle added' );
+
 check( ! $warnings, 'no PHP warning or notice while cleaning' . ( $warnings ? ': ' . implode( ' | ', array_unique( $warnings ) ) : '' ) );
 check( ! glob( superslice_files_dir() . '/superslice*' ), 'no temp file left in ' . superslice_files_dir() );
 

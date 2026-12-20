@@ -312,12 +312,29 @@ function superslice_clean_stl( $bytes, $factor = 1 ) {
 	if ( ! $count ) {
 		return false;
 	}
+	// A count whose low bytes spell "<?" gets an empty triangle, which slicers drop, so the header can't open PHP code.
+	if ( 0x3F3C === ( $count & 0xFFFF ) ) {
+		$out .= str_repeat( "\0", 50 );
+		++$count;
+	}
 	// Written in place: a copy of a file this size could pass the memory limit.
 	foreach ( str_split( pack( 'V', $count ) ) as $i => $c ) {
 		$out[ 80 + $i ] = $c;
 	}
-	// Float bytes can still be chosen to spell code or a zip's end record, which no real mesh does.
-	return superslice_has_code( $out ) || false !== strpos( $out, "PK\x05\x06" ) ? false : $out;
+	// "<?" opens PHP code and "PK\x05\x06" starts a zip's end record. Floats spell them by chance about once in 64 KB and
+	// can be chosen to, so in each one the lowest bit of the byte worth least in its float is flipped. That moves one
+	// coordinate by at most 1/32768 of itself, or by 1/256 when "<?" is its top two bytes, which puts it between 0.5 and 1.
+	// The 0 bytes after each triangle are never in one.
+	foreach ( array( '<?', "PK\x05\x06" ) as $mark ) {
+		for ( $p = strpos( $out, $mark, 84 ); false !== $p; $p = strpos( $out, $mark, $p + 1 ) ) {
+			$low = $p;
+			for ( $i = $p + 1; $i < $p + strlen( $mark ); $i++ ) {
+				$low = ( $i - 84 ) % 50 % 4 < ( $low - 84 ) % 50 % 4 ? $i : $low;
+			}
+			$out[ $low ] = chr( ord( $out[ $low ] ) ^ 1 );
+		}
+	}
+	return superslice_has_code( $out ) || false !== strpos( $out, '<?' ) || false !== strpos( $out, "PK\x05\x06" ) ? false : $out;
 }
 
 /** An ASCII STL of a closed box, so a shop can test without a 3D file of its own. */

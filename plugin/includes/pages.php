@@ -147,7 +147,7 @@ function superslice_home_setup( array $setup, $pricing ) {
 
 /* ---------- Quotes ---------- */
 
-// ponytail: walks the newest 1,000 of the organisation's slices; a shop quoting more than that sees the newest only.
+// Walks the newest 1,000 of the organisation's slices, so a shop quoting more than that sees the newest only.
 /** This site's quotes, newest first: slices from its quote box or its test quotes, or a WP_Error. */
 function superslice_site_quotes() {
 	$host   = superslice_site_host();

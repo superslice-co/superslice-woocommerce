@@ -5,7 +5,7 @@ defined( 'ABSPATH' ) || exit;
 
 const SUPERSLICE_INFILLS = array( '10', '15', '20', '30', '50', '100' );
 
-// ponytail: verified on Bambu Studio; OrcaSlicer and its forks Creality Print and ElegooSlicer use the same key, unprobed.
+// Verified on Bambu Studio; OrcaSlicer and its forks Creality Print and ElegooSlicer use the same key, not yet checked.
 const SUPERSLICE_INFILL_KEY = array(
 	'bambu-studio'   => 'sparse_infill_density',
 	'creality-print' => 'sparse_infill_density',

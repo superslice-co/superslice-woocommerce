@@ -7,6 +7,7 @@
 	"icon": "products",
 	"description": "Shoppers upload a 3D file and get a price and print time.",
 	"keywords": [ "3d print", "quote", "price" ],
+	"supports": { "html": false },
 	"textdomain": "superslice",
 	"editorScript": "file:./editor.js",
 	"style": "superslice-quote-box",

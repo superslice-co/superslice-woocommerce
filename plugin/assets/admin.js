@@ -48,21 +48,28 @@
 		update( root );
 	} );
 
-	// A test quote still being priced: ask every few seconds, and show the result once it's in.
+	// A test quote still being priced: ask every few seconds, and show the result once it's in. Only a quote that's gone
+	// reloads the page; any other failure asks again a little later, until the ten minutes are up.
 	document.querySelectorAll( '[data-superslice-poll]' ).forEach( function ( box ) {
 		var started = Date.now();
-		( function poll() {
-			fetch( box.getAttribute( 'data-superslice-poll' ) )
+		var nonce = box.getAttribute( 'data-nonce' );
+		function again( ms ) {
+			if ( Date.now() - started < 600000 ) { setTimeout( poll, ms ); }
+		}
+		function poll() {
+			fetch( box.getAttribute( 'data-superslice-poll' ), { headers: nonce ? { 'X-WP-Nonce': nonce } : {} } )
 				.then( function ( r ) {
-					if ( ! r.ok ) { window.location.reload(); return null; }
+					if ( r.status === 404 ) { window.location.reload(); return null; }
+					if ( ! r.ok ) { again( 5000 ); return null; }
 					return r.json();
 				} )
 				.then( function ( q ) {
 					if ( ! q ) { return; }
-					if ( q.status && q.status !== 'pricing' ) { window.location.reload(); } else if ( Date.now() - started < 600000 ) { setTimeout( poll, 3000 ); }
+					if ( q.status && q.status !== 'pricing' ) { window.location.reload(); } else { again( 3000 ); }
 				} )
-				.catch( function () { setTimeout( poll, 5000 ); } );
-		}() );
+				.catch( function () { again( 5000 ); } );
+		}
+		poll();
 	} );
 
 	document.querySelectorAll( '[data-superslice-confirm]' ).forEach( function ( form ) {

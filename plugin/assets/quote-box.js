@@ -14,7 +14,7 @@
 	}
 	function field( label, control ) { return el( 'label', { 'class': 'superslice-qb-field' }, label, control ); }
 	function unique( list ) { return list.filter( function ( v, i ) { return list.indexOf( v ) === i; } ); }
-	function fill( text, value ) { return text.replace( '%s', value ); }
+	function fill( text, value ) { return text.split( '%s' ).join( value ); }
 
 	var boxes = 0;
 
@@ -29,11 +29,14 @@
 		var body = box.querySelector( '[data-qb-body]' );
 		var state = { file: null, material: offer.materials[ 0 ].label, colour: '', printer: '', nozzle: '', quality: '', infill: offer.infill, supports: false, plate: '', size: '100', unit: 'mm' };
 		var fields = el( 'div', { 'class': 'superslice-qb-fields' } );
-		var result = el( 'div', { 'aria-live': 'polite' } );
-		var fileName = el( 'span', {}, t.drop );
-		var input = el( 'input', { type: 'file', accept: config.types.map( function ( x ) { return '.' + x; } ).join( ',' ), 'aria-label': t.file, onchange: function () { pick( input.files[ 0 ] ); } } );
+		// Only the price and its facts are announced; the Add to cart form sits outside the live region.
+		var status = el( 'div', { 'aria-live': 'polite' } );
+		var cart = el( 'div' );
+		var fileName = el( 'span', { id: 'superslice-qb-file-' + id }, t.drop );
+		var input = el( 'input', { type: 'file', accept: config.types.map( function ( x ) { return '.' + x; } ).join( ',' ), 'aria-describedby': 'superslice-qb-file-' + id, onchange: function () { pick( input.files[ 0 ] ); } } );
 		var drop = el( 'label', { 'class': 'superslice-qb-drop' }, input, fileName );
-		var go = el( 'button', { type: 'button', 'class': 'button alt wp-element-button', disabled: true, onclick: price }, t.get );
+		// aria-disabled rather than disabled, so the button stays in the tab order and screen readers still find it.
+		var go = el( 'button', { type: 'button', 'class': 'button alt wp-element-button', 'aria-disabled': 'true', onclick: price }, t.get );
 
 		drop.addEventListener( 'dragover', function ( e ) { e.preventDefault(); drop.classList.add( 'is-over' ); } );
 		drop.addEventListener( 'dragleave', function () { drop.classList.remove( 'is-over' ); } );
@@ -42,23 +45,27 @@
 			drop.classList.remove( 'is-over' );
 			if ( e.dataTransfer.files[ 0 ] ) { pick( e.dataTransfer.files[ 0 ] ); }
 		} );
-		body.replaceChildren( drop, fields, el( 'div', { 'class': 'superslice-qb-actions' }, go ), result );
+		body.replaceChildren( drop, fields, el( 'div', { 'class': 'superslice-qb-actions' }, go ), status, cart );
 
 		function ext( f ) { return f.name.split( '.' ).pop().toLowerCase(); }
 		function fromFile() { return offer.fileSettings === 'file' && state.file && ext( state.file ) === '3mf'; }
 		function pick( f ) {
 			if ( ! f ) { return; }
 			stale();
-			if ( config.types.indexOf( ext( f ) ) < 0 ) { return error( t.wrongType ); }
-			if ( f.size > config.max_mb * 1048576 ) { return error( t.tooBig ); }
+			var refused = config.types.indexOf( ext( f ) ) < 0 ? t.wrongType : f.size > config.max_mb * 1048576 ? t.tooBig : '';
+			if ( refused ) {
+				input.value = '';
+				return error( refused );
+			}
 			state.file = f;
 			fileName.textContent = f.name;
 			render();
 		}
 		function stale() {
 			run++;
-			result.replaceChildren();
-			if ( state.file ) { go.removeAttribute( 'disabled' ); }
+			status.replaceChildren();
+			cart.replaceChildren();
+			if ( state.file ) { go.removeAttribute( 'aria-disabled' ); }
 		}
 		function set( k ) {
 			return function ( e ) { state[ k ] = e.target.type === 'checkbox' ? e.target.checked : e.target.value; render(); };
@@ -102,13 +109,13 @@
 			}
 			if ( c.printer && w.printers.length > 1 ) { kids.push( field( t.printer, select( 'printer', pairs( w.printers ) ) ) ); }
 			if ( c.nozzle && w.nozzles.length > 1 ) { kids.push( field( t.nozzle, select( 'nozzle', pairs( w.nozzles, ' mm' ) ) ) ); }
-			if ( c.plate && w.plates.length > 1 ) {
-				state.plate = keep( w.plates, state.plate, w.setup.plate );
-				kids.push( field( t.plate, select( 'plate', pairs( w.plates ) ) ) );
-			}
 			if ( fromFile() ) {
 				kids.push( el( 'p', { 'class': 'superslice-qb-muted' }, t.fromFile ) );
 			} else {
+				if ( c.plate && w.plates.length > 1 ) {
+					state.plate = keep( w.plates, state.plate, w.setup.plate );
+					kids.push( field( t.plate, select( 'plate', pairs( w.plates ) ) ) );
+				}
 				if ( c.quality && w.setup.qualities.length ) {
 					var values = w.setup.qualities.map( function ( q ) { return q.value; } );
 					state.quality = keep( values, state.quality, w.setup.quality );
@@ -120,7 +127,7 @@
 				}
 			}
 			if ( c.size && state.file && ext( state.file ) === 'stl' ) {
-				kids.push( field( t.size, el( 'input', { type: 'number', 'data-k': 'size', min: '10', max: '1000', step: '1', value: state.size, oninput: function ( e ) { state.size = e.target.value; } } ) ) );
+				kids.push( field( t.size + ' (%)', el( 'input', { type: 'number', 'data-k': 'size', min: '10', max: '1000', step: '1', value: state.size, oninput: function ( e ) { state.size = e.target.value; stale(); } } ) ) );
 				kids.push( field( t.units, select( 'unit', [ [ 'mm', t.mm ], [ 'cm', t.cm ], [ 'in', t.in ] ] ) ) );
 			}
 			var a = document.activeElement;
@@ -131,14 +138,19 @@
 		}
 		render();
 
-		function error( msg ) { result.replaceChildren( el( 'p', { 'class': 'superslice-qb-error' }, msg ) ); }
+		function error( msg ) {
+			status.replaceChildren( el( 'p', { 'class': 'superslice-qb-error' }, msg ) );
+			cart.replaceChildren();
+		}
 
-		// Only messages we picked reach the shopper (marked shown); a network or parse error says t.failed.
+		// Only messages we picked reach the shopper (marked shown), which are the errors with a superslice_ code. Anything
+		// else, a network or parse error included, says t.failed.
 		function send( url, options ) {
 			return fetch( url, options ).then( function ( r ) {
 				return r.json().catch( function () { return null; } ).then( function ( d ) {
 					if ( r.ok && d ) { return d; }
-					var e = new Error( r.status === 403 ? t.refresh : r.status === 413 ? t.tooBig : ( d && d.message ) || t.failed );
+					var ours = d && typeof d.code === 'string' && d.code.indexOf( 'superslice_' ) === 0 && d.message;
+					var e = new Error( r.status === 403 ? t.refresh : r.status === 413 ? t.tooBig : ours || t.failed );
 					e.shown = true;
 					throw e;
 				} );
@@ -146,23 +158,21 @@
 		}
 
 		function price() {
+			if ( go.getAttribute( 'aria-disabled' ) ) { return; }
 			var mine = ++run;
 			function live() { return mine === run; }
-			go.setAttribute( 'disabled', '' );
-			result.replaceChildren( el( 'p', { 'class': 'superslice-qb-muted' }, el( 'span', { 'class': 'superslice-qb-spinner', 'aria-hidden': 'true' } ), t.working ) );
+			go.setAttribute( 'aria-disabled', 'true' );
+			cart.replaceChildren();
+			status.replaceChildren( el( 'p', { 'class': 'superslice-qb-muted' }, el( 'span', { 'class': 'superslice-qb-spinner', 'aria-hidden': 'true' } ), t.working ) );
 			var form = new FormData();
 			form.set( 'file', state.file );
 			[ 'material', 'colour', 'printer', 'nozzle', 'quality', 'infill', 'plate', 'size', 'unit' ].forEach( function ( k ) { if ( state[ k ] ) { form.set( k, state[ k ] ); } } );
 			if ( state.supports ) { form.set( 'supports', '1' ); }
+			if ( config.product ) { form.set( 'product', String( config.product ) ); }
 			var started = Date.now();
 			function settle( q ) {
 				if ( ! live() ) { return; }
-				if ( q.status === 'priced' ) {
-					// Add to cart needs a nonce for this visitor, which a cached page can't carry.
-					var ask = new FormData();
-					ask.set( 'action', 'superslice_cart_nonce' );
-					return send( config.ajax, { method: 'POST', body: ask } ).then( function ( r ) { if ( live() ) { priced( q, r.data ); } } );
-				}
+				if ( q.status === 'priced' ) { return priced( q ); }
 				if ( q.status === 'failed' ) { return error( q.error ); }
 				// Most files price in under a minute; past ten the worker is stuck, and waiting longer helps no one.
 				if ( Date.now() - started > 600000 ) { return error( t.failed ); }
@@ -173,22 +183,44 @@
 			send( config.rest, { method: 'POST', body: form } )
 				.then( settle )
 				.catch( function ( e ) { if ( live() ) { error( e.shown ? e.message : t.failed ); } } )
-				.finally( function () { if ( live() ) { go.removeAttribute( 'disabled' ); } } );
+				.finally( function () { if ( live() ) { go.removeAttribute( 'aria-disabled' ); } } );
 		}
 
 		// The picks the price was worked out for are still on screen above it, so the result shows only what's new.
-		function priced( q, nonce ) {
+		function priced( q ) {
 			var qty = el( 'input', { type: 'number', name: 'quantity', min: '1', max: '100', value: '1' } );
 			var note = el( 'textarea', { name: 'note', rows: '2', maxlength: '500', placeholder: t.notePlace } );
-			result.replaceChildren( el( 'div', { 'class': 'superslice-qb-result' },
-				el( 'p', { 'class': 'superslice-qb-price' }, q.price ),
-				el( 'p', { 'class': 'superslice-qb-facts' }, el( 'span', {}, fill( t.prints, q.time ) ), el( 'span', {}, fill( t.grams, q.grams ) ) ),
-				el( 'form', { method: 'post', action: '' },
-					el( 'input', { type: 'hidden', name: 'superslice_add_quote', value: q.id } ),
-					el( 'input', { type: 'hidden', name: '_wpnonce', value: nonce } ),
-					el( 'input', { type: 'hidden', name: 'superslice_product', value: String( config.product || '' ) } ),
-					field( t.note, note ),
-					el( 'div', { 'class': 'superslice-qb-actions' }, field( t.quantity, qty ), el( 'button', { type: 'submit', 'class': 'button alt wp-element-button' }, t.addToCart ) ) ) ) );
+			var nonce = el( 'input', { type: 'hidden', name: '_wpnonce', value: '' } );
+			var sending = false;
+			// Add to cart needs a nonce for this visitor, which a cached page can't carry. It's asked for as the form is
+			// sent, so a tab left open for a day still gets a fresh one. If the ask fails the form goes anyway, and the
+			// shop answers with its own "refresh the page".
+			function submit( e ) {
+				e.preventDefault();
+				if ( sending ) { return; }
+				sending = true;
+				var ask = new FormData();
+				ask.set( 'action', 'superslice_cart_nonce' );
+				send( config.ajax, { method: 'POST', body: ask } )
+					.then( function ( r ) { nonce.value = r.data; } )
+					.catch( function () {} )
+					.then( function () {
+						sending = false;
+						form.submit();
+					} );
+			}
+			var form = el( 'form', { method: 'post', action: '', 'class': 'superslice-qb-cart', onsubmit: submit },
+				el( 'input', { type: 'hidden', name: 'superslice_add_quote', value: q.id } ),
+				nonce,
+				el( 'input', { type: 'hidden', name: 'superslice_product', value: String( config.product || '' ) } ),
+				field( t.note, note ),
+				el( 'div', { 'class': 'superslice-qb-actions' }, field( t.quantity, qty ), el( 'button', { type: 'submit', 'class': 'button alt wp-element-button' }, t.addToCart ) ) );
+			var amount = el( 'p', { 'class': 'superslice-qb-price', tabindex: '-1' }, q.price );
+			status.replaceChildren( el( 'div', { 'class': 'superslice-qb-result' },
+				amount,
+				el( 'p', { 'class': 'superslice-qb-facts' }, el( 'span', {}, fill( t.prints, q.time ) ), el( 'span', {}, fill( t.grams, q.grams ) ) ) ) );
+			cart.replaceChildren( form );
+			amount.focus();
 		}
 	}
 

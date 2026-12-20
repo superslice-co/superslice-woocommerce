@@ -6,8 +6,9 @@ defined( 'ABSPATH' ) || exit;
 
 /** Prints the quote box. The shortcode and the blocks take the same markup as a string from superslice_render_quote_box. */
 function superslice_print_quote_box( $heading = true, $product_id = 0 ) {
-	wp_enqueue_style( 'superslice-quote-box', SUPERSLICE_URL . 'assets/quote-box.css', array(), SUPERSLICE_VERSION );
-	wp_enqueue_script( 'superslice-quote-box', SUPERSLICE_URL . 'assets/quote-box.js', array(), SUPERSLICE_VERSION, true );
+	// The block and quote product pages load these in the head; a shortcode is only found while the page is printed.
+	wp_enqueue_style( 'superslice-quote-box' );
+	wp_enqueue_script( 'superslice-quote-box' );
 	$offer = superslice_offer();
 	echo '<div class="superslice-qb"';
 	if ( $offer ) {
@@ -75,6 +76,8 @@ function superslice_box_strings() {
 		'notePlace'  => __( 'A deadline, or which side should look best', 'superslice' ),
 		'quantity'   => __( 'Quantity', 'superslice' ),
 		'addToCart'  => __( 'Add to cart', 'superslice' ),
+		/* translators: %s: colour name */
+		'colourIs'   => __( 'Colour: %s', 'superslice' ),
 	);
 }
 
@@ -83,6 +86,9 @@ add_shortcode( 'superslice_quote_box', function () {
 } );
 
 add_action( 'init', function () {
+	// Registered before the block, whose block.json names them.
+	wp_register_style( 'superslice-quote-box', SUPERSLICE_URL . 'assets/quote-box.css', array(), SUPERSLICE_VERSION );
+	wp_register_script( 'superslice-quote-box', SUPERSLICE_URL . 'assets/quote-box.js', array(), SUPERSLICE_VERSION, true );
 	register_block_type( SUPERSLICE_DIR . 'blocks/quote-box', array(
 		'render_callback' => function () {
 			return superslice_render_quote_box();
@@ -120,8 +126,12 @@ add_filter( 'woocommerce_is_purchasable', function ( $purchasable, $product ) {
 }, 10, 2 );
 
 add_action( 'wp', function () {
+	if ( ! is_singular( 'product' ) || ! superslice_is_quote_product( get_the_ID() ) ) {
+		return;
+	}
+	wp_enqueue_style( 'superslice-quote-box' );
 	// Block themes get the box from the render_block filter below; WooCommerce would also run this hook there and show it twice.
-	if ( wp_is_block_theme() || ! is_singular( 'product' ) || ! superslice_is_quote_product( get_the_ID() ) ) {
+	if ( wp_is_block_theme() ) {
 		return;
 	}
 	remove_action( 'woocommerce_single_product_summary', 'woocommerce_template_single_price', 10 );

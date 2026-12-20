@@ -254,17 +254,18 @@ function superslice_rest_quote( WP_REST_Request $request ) {
 	}
 	$is_stl = 'stl' === strtolower( pathinfo( $name, PATHINFO_EXTENSION ) );
 	// The shop keeps a file rebuilt from the shapes alone, at the size it was priced, so nothing else the shopper sent is
-	// saved. Superslice gets a 3MF as sent, since it may be priced with the settings inside; those bytes are never saved
-	// here. An STL upload is read only for its rebuild, so its bytes are freed as soon as the rebuild returns.
+	// saved, and Superslice prices that same file. Only a 3MF priced with the settings inside goes to Superslice as sent;
+	// those bytes are never saved here. An STL upload is read only for its rebuild, so its bytes are freed once it returns.
 	$clean = $is_stl ? superslice_clean_stl( file_get_contents( $file['tmp_name'] ), $q['scale'] ) : superslice_clean_3mf( $file['tmp_name'] ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- reads the shopper's upload from PHP's temp folder
-	if ( false === $clean ) {
-		return superslice_quote_error( 'wrong_type' );
+	if ( ! is_string( $clean ) ) {
+		$code = is_wp_error( $clean ) ? $clean->get_error_code() : 'wrong_type';
+		return superslice_quote_error( $code, 'too_big' === $code ? 413 : ( 'busy' === $code ? 503 : 400 ) );
 	}
 	$kept = superslice_keep_file( $name, $clean );
 	if ( ! $kept ) {
 		return superslice_quote_error( 'busy', 503 );
 	}
-	$token = superslice_start_quote( $setup, $q['material'], $name, $is_stl ? $clean : file_get_contents( $file['tmp_name'] ), $kept, $q['metadata'], $q['picks'] ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- reads the shopper's upload from PHP's temp folder
+	$token = superslice_start_quote( $setup, $q['material'], $name, $is_stl || ! $q['picks']['from_file'] ? $clean : file_get_contents( $file['tmp_name'] ), $kept, $q['metadata'], $q['picks'] ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- reads the shopper's upload from PHP's temp folder
 	if ( is_wp_error( $token ) ) {
 		wp_delete_file( superslice_kept_path( $kept ) );
 		list( $code, $status ) = superslice_refusal( $token );

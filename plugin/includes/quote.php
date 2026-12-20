@@ -31,6 +31,7 @@ function superslice_shopper_error( $code ) {
 		'busy'        => __( "We're busy right now. Try again in a minute.", 'superslice' ),
 		'unavailable' => __( "Instant quotes aren't available right now. Please contact the shop for a price.", 'superslice' ),
 		'file_failed' => __( "We couldn't price this file. It may be broken or too big for the printer. Try another file.", 'superslice' ),
+		'3mf_parts'   => __( 'This 3MF has modifier or negative parts. Export the model without them, or as STL, and try again.', 'superslice' ),
 		'not_found'   => __( 'Quote not found. Reload the page and try again.', 'superslice' ),
 		'expired'     => __( 'This price has expired. Upload your file again for a fresh price.', 'superslice' ),
 	);
@@ -646,16 +647,23 @@ function superslice_has_code( $bytes ) {
 	return 0 !== preg_match( '/' . SUPERSLICE_CODE . '/i', $bytes );
 }
 
-// The model parts a 3MF is read from unzip to at most this much; past it the file is treated as a zip bomb.
-const SUPERSLICE_3MF_UNZIPPED = 2 * GB_IN_BYTES;
-// At most this many vertices and triangles, and this many objects, components and build items.
-const SUPERSLICE_3MF_POINTS = 20000000;
-const SUPERSLICE_3MF_SHAPES = 100000;
+// A rebuild reads at most this much unzipped XML and this many XML nodes in all, counted as they are read, and keeps at
+// most this many vertices and triangles, and objects, components and build items. That holds a rebuild to about 10
+// seconds of CPU, and still takes any mesh a 95 MB STL can hold. The size a zip gives for a part can't be trusted: libzip
+// checks it only after unzipping all of it.
+const SUPERSLICE_3MF_UNZIPPED = 640 * MB_IN_BYTES;
+const SUPERSLICE_3MF_NODES    = 12000000;
+const SUPERSLICE_3MF_POINTS   = 4000000;
+const SUPERSLICE_3MF_SHAPES   = 10000;
 const SUPERSLICE_3MF_CORE   = 'http://schemas.microsoft.com/3dmanufacturing/core/2015/02';
+// The element names of the 3MF core namespace that a rebuild reads or that hold what it reads.
+const SUPERSLICE_3MF_NAMES = array( 'model', 'resources', 'object', 'mesh', 'vertices', 'vertex', 'triangles', 'triangle', 'components', 'component', 'build', 'item' );
 // Bambu Studio and OrcaSlicer keep each object's mesh in its own part, named by a component's path.
 const SUPERSLICE_3MF_PRODUCTION = 'http://schemas.microsoft.com/3dmanufacturing/production/2015/06';
 const SUPERSLICE_3MF_UNITS      = array( 'micron', 'millimeter', 'centimeter', 'inch', 'foot', 'meter' );
 const SUPERSLICE_3MF_TYPES      = array( 'model', 'solidsupport', 'support', 'surface', 'other' );
+// Where Bambu Studio and OrcaSlicer, then PrusaSlicer, say what each part of an object is.
+const SUPERSLICE_3MF_SETTINGS = array( 'metadata/model_settings.config', 'metadata/slic3r_pe_model.config' );
 // The parts a rebuilt 3MF holds besides its model.
 const SUPERSLICE_3MF_FIXED = array(
 	'[Content_Types].xml' => '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="model" ContentType="application/vnd.ms-package.3dmanufacturing-3dmodel+xml"/></Types>',
@@ -664,58 +672,128 @@ const SUPERSLICE_3MF_FIXED = array(
 
 /**
  * A shopper's 3MF rebuilt from its shapes alone: a new 3MF with three fixed parts, holding the meshes, components and
- * build of what the file prints. Nothing is copied from the shopper's file, not even a name: the new one is our own
- * markup and the numbers we parsed. Settings, colours, thumbnails and every other part are left behind. False when the
- * file isn't a 3MF this can read. $path is the uploaded file.
+ * build of what the file prints. Nothing is copied from the shopper's file but the numbers we checked: the new one is
+ * our own markup. Settings, colours, thumbnails and every other part are left behind. $path is the uploaded file.
+ * A WP_Error names the shopper message when the file can't be rebuilt; the file is read the way slicers read it, so
+ * what is kept prints as what was priced.
  */
 function superslice_clean_3mf( $path ) {
-	// ponytail: hosts without the zip or XMLReader extension can't take 3MF files; read with PclZip if shops on such hosts ask.
-	// An empty file would open as a new zip, which PHP 8 warns about and libzip deletes on close.
+	// Hosts without the zip or XMLReader extension can't take 3MF files. An empty file would open as a new zip, which PHP 8
+	// warns about and libzip deletes on close.
 	if ( ! class_exists( 'ZipArchive' ) || ! class_exists( 'XMLReader' ) || ! filesize( $path ) ) {
-		return false;
+		return new WP_Error( 'wrong_type' );
+	}
+	// The rebuild is written next to the kept files, so a request cut short leaves nothing outside them for the daily
+	// cleanup to miss. tempnam() would fall back to the system's temp folder, with a notice, if this one weren't writable.
+	$dir = superslice_upload_dir();
+	if ( ! $dir || ! wp_is_writable( $dir ) ) {
+		return new WP_Error( 'busy' );
 	}
 	$zip = new ZipArchive();
-	if ( true !== $zip->open( $path ) ) {
-		return false;
+	// CHECKCONS turns away a zip whose entries disagree, such as two parts with one name, which readers resolve differently.
+	if ( true !== $zip->open( $path, ZipArchive::CHECKCONS | ( defined( 'ZipArchive::RDONLY' ) ? ZipArchive::RDONLY : 0 ) ) ) {
+		return new WP_Error( 'wrong_type' );
 	}
 	$errors = libxml_use_internal_errors( true );
-	$model  = tempnam( get_temp_dir(), 'superslice' );
-	$out    = tempnam( get_temp_dir(), 'superslice' );
-	$drop   = function () use ( $model, $out ) {
+	// A part failing its checksum makes PHP's zip stream warn as it is read; the file is turned away all the same.
+	set_error_handler( // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_set_error_handler -- keeps that one warning off the shopper's page
+		function ( $level, $message ) {
+			return false !== strpos( $message, 'Zip stream error' );
+		},
+		E_WARNING
+	);
+	$model = tempnam( $dir, 'superslice' );
+	$out   = tempnam( $dir, 'superslice' );
+	$drop  = function () use ( $model, $out ) {
 		wp_delete_file( $model );
 		wp_delete_file( $out );
 	};
 	// A big file can run the request out of time partway, which skips the end of this function.
 	register_shutdown_function( $drop );
-	$shape  = superslice_3mf_shape( $zip, $path );
-	$new    = new ZipArchive();
-	$made   = $shape && $model && $out && superslice_3mf_write( $path, $shape, $model ) && true === $new->open( $out, ZipArchive::OVERWRITE );
-	foreach ( SUPERSLICE_3MF_FIXED as $name => $xml ) {
-		$made = $made && $new->addFromString( $name, $xml );
+	$nodes = SUPERSLICE_3MF_NODES;
+	$bytes = SUPERSLICE_3MF_UNZIPPED;
+	$sizes = array();
+	$read  = function ( $part, callable $visit ) use ( $zip, $path, &$nodes, &$bytes, &$sizes ) {
+		if ( ! isset( $sizes[ $part ] ) ) {
+			$sizes[ $part ] = superslice_3mf_size( $zip, $part, $bytes );
+		}
+		$bytes -= (int) $sizes[ $part ];
+		return false !== $sizes[ $part ] && $bytes >= 0 && superslice_3mf_read( $path, $part, $visit, $nodes );
+	};
+	$shape  = superslice_3mf_shape( $zip, $read );
+	$plain  = $shape ? superslice_3mf_plain( $shape['settings'], $read ) : null;
+	$result = new WP_Error( false === $plain ? '3mf_parts' : 'wrong_type' );
+	if ( $plain && $model && $out && superslice_3mf_write( $read, $shape, $model ) ) {
+		// Deflate level 1 first: about 20% bigger than level 9 and 16 times faster, and the shopper waits for it. Deflated
+		// numbers can by chance spell code or a second zip end record, which no real mesh holds, so a rebuild that does, or
+		// that is too big, is packed again at level 6 and then stored.
+		foreach ( array( 1, 6, 0 ) as $level ) {
+			$result = superslice_3mf_pack( $model, $out, $level );
+			if ( is_string( $result ) && ( superslice_has_code( $result ) || strlen( $result ) - 22 !== strpos( $result, "PK\x05\x06" ) ) ) {
+				$result = new WP_Error( 'wrong_type' );
+			} elseif ( is_string( $result ) || 'too_big' !== $result->get_error_code() ) {
+				break;
+			}
+		}
 	}
-	// Deflate level 1: about 20% bigger than libzip's default level 9 and 16 times faster, and the shopper waits for it.
-	$made   = $made && $new->addFile( $model, '3D/3dmodel.model' ) && $new->setCompressionName( '3D/3dmodel.model', ZipArchive::CM_DEFLATE, 1 ) && $new->close();
-	$bytes  = $made ? file_get_contents( $out ) : false; // phpcs:ignore WordPress.WP.AlternativeFunctions -- reads back our own temp file
 	$zip->close();
 	$drop();
+	restore_error_handler();
 	libxml_use_internal_errors( $errors );
-	// Deflated numbers can still spell code or a second zip end record, which no real mesh does.
-	return $bytes && ! superslice_has_code( $bytes ) && strlen( $bytes ) - 22 === strpos( $bytes, "PK\x05\x06" ) ? $bytes : false;
+	return $result;
+}
+
+/**
+ * Packs the rebuilt model part, at deflate $level or stored for 0, into our zip at $out and returns its bytes. A
+ * WP_Error when it can't be made, or when it is too big to hold in memory or send for pricing.
+ */
+function superslice_3mf_pack( $model, $out, $level ) {
+	$zip  = new ZipArchive();
+	$made = true === $zip->open( $out, ZipArchive::CREATE | ZipArchive::OVERWRITE );
+	foreach ( SUPERSLICE_3MF_FIXED as $name => $xml ) {
+		$made = $made && $zip->addFromString( $name, $xml );
+	}
+	$made = $made && $zip->addFile( $model, '3D/3dmodel.model' ) && $zip->setCompressionName( '3D/3dmodel.model', $level ? ZipArchive::CM_DEFLATE : ZipArchive::CM_STORE, $level ) && $zip->close();
+	clearstatcache( true, $out );
+	if ( $made && filesize( $out ) > superslice_max_bytes() ) {
+		return new WP_Error( 'too_big' );
+	}
+	$bytes = $made ? file_get_contents( $out ) : false; // phpcs:ignore WordPress.WP.AlternativeFunctions -- reads back our own temp file
+	return is_string( $bytes ) ? $bytes : new WP_Error( 'wrong_type' );
+}
+
+/**
+ * The bytes a part unzips to, counted up to just past $max; false when libzip can't unzip it, such as an encrypted part,
+ * which XMLReader would then warn about.
+ */
+function superslice_3mf_size( ZipArchive $zip, $part, $max ) {
+	$stream = $zip->getStream( $part );
+	if ( ! $stream ) {
+		return false;
+	}
+	$size = 0;
+	do {
+		$chunk = (string) fread( $stream, MB_IN_BYTES ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- reads a part of the uploaded zip
+		$size += strlen( $chunk );
+	} while ( '' !== $chunk && $size <= $max );
+	fclose( $stream ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- see fread above
+	return $size;
 }
 
 /**
  * Walks a part's XML, calling $visit( $reader, $end ) at each element's start and end; an empty element has no end.
- * No DTD is read, so no entity is expanded and nothing is fetched. False on a DOCTYPE, bad XML, or when $visit says stop.
+ * Every node read counts down $nodes; whitespace between elements is skipped. No DTD is read, so no entity is expanded
+ * and nothing is fetched. False on a DOCTYPE, bad XML, when $nodes runs out, or when $visit says stop.
  */
-function superslice_3mf_read( $path, $part, callable $visit ) {
+function superslice_3mf_read( $path, $part, callable $visit, &$nodes ) {
 	libxml_clear_errors();
 	$r = new XMLReader();
-	if ( ! $r->open( 'zip://' . $path . '#' . $part, null, LIBXML_NONET ) ) {
+	if ( ! $r->open( 'zip://' . $path . '#' . $part, null, LIBXML_NONET | LIBXML_NOBLANKS ) ) {
 		return false;
 	}
 	$ok = true;
 	while ( $ok && $r->read() ) {
-		if ( XMLReader::DOC_TYPE === $r->nodeType ) {
+		if ( --$nodes < 0 || XMLReader::DOC_TYPE === $r->nodeType ) {
 			$ok = false;
 		} elseif ( XMLReader::ELEMENT === $r->nodeType ) {
 			$ok = $visit( $r, false );
@@ -730,16 +808,22 @@ function superslice_3mf_read( $path, $part, callable $visit ) {
 }
 
 /**
- * A model part's name in the zip, from a path in a 3MF; false unless it ends .model, has no "..", backslash or control
- * character, and the zip holds it. OrcaSlicer names parts after the model, spaces and all. The name is only looked up.
+ * A model part's name in the zip, from a path in a 3MF; false unless it ends .model, is at most 1024 bytes, has no "..",
+ * backslash or control character, and the zip holds it. OrcaSlicer names parts after the model, spaces and all. The
+ * name is only looked up.
  */
 function superslice_3mf_part( ZipArchive $zip, $target ) {
-	return preg_match( '#^/?([^\\\\\x00-\x1f\x7f]+\.model)\z#', (string) $target, $m ) && false === strpos( $m[1], '..' ) && false !== $zip->locateName( $m[1] ) ? $m[1] : false;
+	return strlen( (string) $target ) <= 1024 && preg_match( '#^/?([^\\\\\x00-\x1f\x7f]+\.model)\z#', (string) $target, $m ) && false === strpos( $m[1], '..' ) && false !== $zip->locateName( $m[1] ) ? $m[1] : false;
 }
 
-/** A number as we write it, or false: a decimal that parses to a finite float, so no hex, NaN or infinity gets through. */
+/**
+ * A number as the file wrote it, or false: a decimal of at most 32 characters that parses to a finite float, so no
+ * hex, NaN or infinity gets through. Written back as is, so every reader parses the kept file's numbers as it did the
+ * upload's.
+ */
 function superslice_3mf_number( $text ) {
-	return preg_match( '/^[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?\z/', (string) $text ) && is_finite( (float) $text ) ? wp_json_encode( (float) $text ) : false;
+	$text = (string) $text;
+	return strlen( $text ) <= 32 && preg_match( '/^[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?\z/', $text ) && is_finite( (float) $text ) ? $text : false;
 }
 
 /** A transform as we write it, or false unless it is exactly 12 numbers. */
@@ -750,28 +834,35 @@ function superslice_3mf_transform( $text ) {
 }
 
 /**
- * The shape of a 3MF: its objects keyed "part#id", each a mesh or a list of components, the build items, the unit, and
- * the new id of each object the build uses, in the order they are written (meshes, then what is built from them, each
- * after what it uses). Reads the root model part and every part a component or item points at; vertices are only
- * counted later. Components and items are [ object key, transform or '' ]. False when the file can't be rebuilt.
+ * The shape of a 3MF: its objects keyed "part#id", each a mesh or a list of components, the build items that print,
+ * the unit, the new id of each object those items use, in the order they are written (meshes, then what is built from
+ * them, each after what it uses), and the zip's slicer settings parts. Reads 3D/3dmodel.model, the part slicers start
+ * from, then every other model part; vertices are only counted later. Components and items are
+ * [ object key, transform or '' ]. False when the file can't be rebuilt, or when a slicer could read it differently.
  */
-function superslice_3mf_shape( ZipArchive $zip, $path ) {
-	$size = 0;
-	$read = function ( $part, callable $visit ) use ( $zip, $path, &$size ) {
-		$size += (int) $zip->statName( $part )['size'];
-		return $size <= SUPERSLICE_3MF_UNZIPPED && superslice_3mf_read( $path, $part, $visit );
-	};
-	$root = false;
-	if ( false !== $zip->locateName( '_rels/.rels' ) ) {
-		$read( '_rels/.rels', function ( XMLReader $r, $end ) use ( $zip, &$root ) {
-			$model = ! $end && 'Relationship' === $r->localName && '/3dmodel' === substr( (string) $r->getAttribute( 'Type' ), -8 );
-			$root  = $model ? superslice_3mf_part( $zip, $r->getAttribute( 'Target' ) ) : false;
-			return ! $root;
-		} );
+function superslice_3mf_shape( ZipArchive $zip, callable $read ) {
+	// Each part a slicer writes is one zip entry, so past this many the zip can't be one of theirs.
+	$root     = $zip->numFiles <= 2 * SUPERSLICE_3MF_SHAPES ? superslice_3mf_part( $zip, '3D/3dmodel.model' ) : false;
+	$parts    = array( $root );
+	$seen     = array();
+	$settings = array();
+	// Slicers find parts by name ignoring case, with a backslash read as a slash, and PrusaSlicer prints the build of every
+	// model part, linked or not. So two names that differ only so are turned away, and every model part is read.
+	for ( $i = 0; $root && $i < $zip->numFiles; $i++ ) {
+		$name = (string) $zip->getNameIndex( $i );
+		$key  = strtolower( strtr( $name, '\\', '/' ) );
+		$is   = '.model' === substr( $key, -6 );
+		if ( isset( $seen[ $key ] ) || ( $is && superslice_3mf_part( $zip, $name ) !== $name ) ) {
+			return false;
+		}
+		$seen[ $key ] = true;
+		if ( $is && $name !== $root ) {
+			$parts[] = $name;
+		}
+		if ( in_array( $key, SUPERSLICE_3MF_SETTINGS, true ) ) {
+			$settings[] = $name;
+		}
 	}
-	$root    = $root ? $root : superslice_3mf_part( $zip, '3D/3dmodel.model' );
-	$parts   = array( $root );
-	$queued  = array( $root => true );
 	$unit    = 'millimeter';
 	$objects = array();
 	$items   = array();
@@ -779,7 +870,7 @@ function superslice_3mf_shape( ZipArchive $zip, $path ) {
 	for ( $i = 0; $root && isset( $parts[ $i ] ); $i++ ) {
 		$part    = $parts[ $i ];
 		$current = null;
-		$ref     = function ( XMLReader $r ) use ( $zip, $part, &$parts, &$queued, &$shapes ) {
+		$ref     = function ( XMLReader $r ) use ( $zip, $part, &$shapes ) {
 			$to        = $r->getAttributeNs( 'path', SUPERSLICE_3MF_PRODUCTION );
 			$to        = null === $to ? $part : superslice_3mf_part( $zip, $to );
 			$id        = (string) $r->getAttribute( 'objectid' );
@@ -787,14 +878,16 @@ function superslice_3mf_shape( ZipArchive $zip, $path ) {
 			if ( ! $to || ! preg_match( '/^\d{1,9}\z/', $id ) || false === $transform || ++$shapes > SUPERSLICE_3MF_SHAPES ) {
 				return false;
 			}
-			if ( ! isset( $queued[ $to ] ) ) {
-				$parts[]       = $to;
-				$queued[ $to ] = true;
-			}
 			return array( $to . '#' . (int) $id, $transform );
 		};
 		$ok = $read( $part, function ( XMLReader $r, $end ) use ( $part, $root, $ref, &$current, &$objects, &$items, &$unit, &$shapes ) {
-			if ( SUPERSLICE_3MF_CORE !== $r->namespaceURI ) {
+			$core = SUPERSLICE_3MF_CORE === $r->namespaceURI;
+			// Slicers match element names as written: a core element under a prefix, or a core name in another namespace,
+			// reads as something else there than here.
+			if ( $core ? '' !== $r->prefix : in_array( $r->localName, SUPERSLICE_3MF_NAMES, true ) ) {
+				return false;
+			}
+			if ( ! $core ) {
 				return true;
 			}
 			$name = $r->localName;
@@ -806,8 +899,14 @@ function superslice_3mf_shape( ZipArchive $zip, $path ) {
 				$current = null;
 				return $o['mesh'] !== (bool) $o['components'];
 			}
-			if ( 'model' === $name && $part === $root ) {
-				$unit = in_array( $r->getAttribute( 'unit' ), SUPERSLICE_3MF_UNITS, true ) ? $r->getAttribute( 'unit' ) : 'millimeter';
+			if ( 'model' === $name ) {
+				$u = in_array( $r->getAttribute( 'unit' ), SUPERSLICE_3MF_UNITS, true ) ? $r->getAttribute( 'unit' ) : 'millimeter';
+				// Slicers differ on whether a part's own unit applies to it, so every part must be in the root's.
+				if ( $part === $root ) {
+					$unit = $u;
+				} elseif ( $u !== $unit ) {
+					return false;
+				}
 			} elseif ( 'object' === $name ) {
 				$id   = (string) $r->getAttribute( 'id' );
 				$type = $r->getAttribute( 'type' );
@@ -827,7 +926,16 @@ function superslice_3mf_shape( ZipArchive $zip, $path ) {
 					return false;
 				}
 				$objects[ $current ]['components'][] = $c;
-			} elseif ( 'item' === $name && $part === $root ) {
+			} elseif ( 'item' === $name ) {
+				// Slicers leave out an item marked printable="0" and read "true" as 0 too, so only 0 and 1 are taken. PrusaSlicer
+				// prints the build of every model part, so only the root's may have one.
+				$printable = $r->getAttribute( 'printable' );
+				if ( $part !== $root || ! in_array( $printable, array( null, '0', '1' ), true ) ) {
+					return false;
+				}
+				if ( '0' === $printable ) {
+					return true;
+				}
 				$c = $ref( $r );
 				if ( ! $c ) {
 					return false;
@@ -876,7 +984,36 @@ function superslice_3mf_shape( ZipArchive $zip, $path ) {
 			$ids[ $key ] = count( $ids ) + 1;
 		}
 	}
-	return array( 'unit' => $unit, 'objects' => $objects, 'items' => $items, 'ids' => $ids );
+	return array( 'unit' => $unit, 'objects' => $objects, 'items' => $items, 'ids' => $ids, 'settings' => $settings );
+}
+
+/**
+ * Whether the slicer settings parts of a 3MF mark every part of every object as one that prints as itself. A modifier,
+ * negative volume, or support blocker or enforcer prints differently or not at all, which a rebuild can't tell from the
+ * rest, so the file is turned away. Only Bambu Studio and OrcaSlicer's part subtype and PrusaSlicer's volume type are
+ * read, and only compared, never kept. Null when a settings part can't be read.
+ */
+function superslice_3mf_plain( array $settings, callable $read ) {
+	$plain = true;
+	$visit = function ( XMLReader $r, $end ) use ( &$plain ) {
+		$name = $r->localName;
+		$key  = 'metadata' === $name ? $r->getAttribute( 'key' ) : null;
+		if ( $end || ( 'part' !== $name && 'volume_type' !== $key && 'modifier' !== $key ) ) {
+			return true;
+		}
+		if ( 'part' === $name ) {
+			$plain = in_array( $r->getAttribute( 'subtype' ), array( null, 'normal_part' ), true );
+		} else {
+			$plain = 'volume_type' === $key ? 'ModelPart' === $r->getAttribute( 'value' ) : '1' !== $r->getAttribute( 'value' );
+		}
+		return $plain;
+	};
+	foreach ( $settings as $part ) {
+		if ( ! $read( $part, $visit ) ) {
+			return $plain ? null : false;
+		}
+	}
+	return true;
 }
 
 /**
@@ -884,7 +1021,7 @@ function superslice_3mf_shape( ZipArchive $zip, $path ) {
  * them, then the build. Only vertex coordinates and triangle corners are read from a mesh; every other element and
  * attribute is left out.
  */
-function superslice_3mf_write( $path, array $shape, $to ) {
+function superslice_3mf_write( callable $read, array $shape, $to ) {
 	$fh = fopen( $to, 'wb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions -- streams our own temp file, which WP_Filesystem can't
 	if ( ! $fh ) {
 		return false;
@@ -907,12 +1044,27 @@ function superslice_3mf_write( $path, array $shape, $to ) {
 		$current   = null;
 		$vertices  = 0;
 		$triangles = 0;
-		$ok        = $ok && superslice_3mf_read( $path, $part, function ( XMLReader $r, $end ) use ( $part, $shape, $flush, &$buf, &$current, &$vertices, &$triangles, &$points ) {
-			if ( SUPERSLICE_3MF_CORE !== $r->namespaceURI ) {
-				return true;
-			}
+		$ok        = $ok && $read( $part, function ( XMLReader $r, $end ) use ( $part, $shape, $flush, &$buf, &$current, &$vertices, &$triangles, &$points ) {
+			// The shape pass turned away core names in other namespaces, so here a name alone says what an element is.
 			$name = $r->localName;
-			if ( 'object' === $name && ! $end ) {
+			if ( 'vertex' === $name && $current && ! $end ) {
+				$x = superslice_3mf_number( $r->getAttribute( 'x' ) );
+				$y = superslice_3mf_number( $r->getAttribute( 'y' ) );
+				$z = superslice_3mf_number( $r->getAttribute( 'z' ) );
+				if ( $triangles || false === $x || false === $y || false === $z || ++$points > SUPERSLICE_3MF_POINTS ) {
+					return false;
+				}
+				++$vertices;
+				$buf .= '<vertex x="' . $x . '" y="' . $y . '" z="' . $z . '"/>';
+			} elseif ( 'triangle' === $name && $current && ! $end ) {
+				$a = (string) $r->getAttribute( 'v1' );
+				$b = (string) $r->getAttribute( 'v2' );
+				$c = (string) $r->getAttribute( 'v3' );
+				if ( ! ctype_digit( $a ) || ! ctype_digit( $b ) || ! ctype_digit( $c ) || max( (int) $a, (int) $b, (int) $c ) >= $vertices || ++$points > SUPERSLICE_3MF_POINTS ) {
+					return false;
+				}
+				$buf .= ( $triangles++ ? '' : '</vertices><triangles>' ) . '<triangle v1="' . (int) $a . '" v2="' . (int) $b . '" v3="' . (int) $c . '"/>';
+			} elseif ( 'object' === $name && ! $end ) {
 				$key     = $part . '#' . (int) $r->getAttribute( 'id' );
 				$current = isset( $shape['ids'][ $key ] ) && $shape['objects'][ $key ]['mesh'] ? $key : null;
 				if ( $current ) {
@@ -924,26 +1076,6 @@ function superslice_3mf_write( $path, array $shape, $to ) {
 				$current = null;
 				$buf    .= '</triangles></mesh></object>';
 				return $triangles > 0;
-			} elseif ( 'vertex' === $name && $current && ! $end ) {
-				$x = superslice_3mf_number( $r->getAttribute( 'x' ) );
-				$y = superslice_3mf_number( $r->getAttribute( 'y' ) );
-				$z = superslice_3mf_number( $r->getAttribute( 'z' ) );
-				if ( $triangles || false === $x || false === $y || false === $z || ++$points > SUPERSLICE_3MF_POINTS ) {
-					return false;
-				}
-				++$vertices;
-				$buf .= '<vertex x="' . $x . '" y="' . $y . '" z="' . $z . '"/>';
-			} elseif ( 'triangle' === $name && $current && ! $end ) {
-				$v = array( (string) $r->getAttribute( 'v1' ), (string) $r->getAttribute( 'v2' ), (string) $r->getAttribute( 'v3' ) );
-				foreach ( $v as $i ) {
-					if ( ! preg_match( '/^\d{1,10}\z/', $i ) || (int) $i >= $vertices ) {
-						return false;
-					}
-				}
-				if ( ++$points > SUPERSLICE_3MF_POINTS ) {
-					return false;
-				}
-				$buf .= ( $triangles++ ? '' : '</vertices><triangles>' ) . '<triangle v1="' . (int) $v[0] . '" v2="' . (int) $v[1] . '" v3="' . (int) $v[2] . '"/>';
 			}
 			if ( strlen( $buf ) > MB_IN_BYTES ) {
 				$flush();

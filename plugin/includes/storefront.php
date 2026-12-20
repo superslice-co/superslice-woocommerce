@@ -390,7 +390,7 @@ add_action( 'wp_loaded', function () {
 	$qty  = isset( $_POST['quantity'] ) ? max( 1, min( 100, (int) $_POST['quantity'] ) ) : 1;
 	$note = isset( $_POST['note'] ) ? mb_substr( sanitize_textarea_field( wp_unslash( $_POST['note'] ) ), 0, 500 ) : '';
 	// A product-page quote is sold as that product, so its name, image and tax class reach the order. The quote names it
-	// since 1.0.9; a quote from 1.0.8 takes the one the form names, trusted only if the copartner ticked it.
+	// since 1.0.9; a quote from 1.0.8 takes the one the form names, trusted only if the shop ticked that product.
 	if ( isset( $quote['product'] ) ) {
 		$pid = (int) $quote['product'];
 	} else {

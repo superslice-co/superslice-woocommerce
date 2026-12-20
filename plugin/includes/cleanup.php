@@ -54,7 +54,10 @@ function superslice_delete_files( $max_age ) {
 		if ( 'index.html' === basename( $path ) || ! is_file( $path ) ) {
 			continue;
 		}
-		if ( null === $used || isset( $used[ basename( $path ) ] ) || filemtime( $path ) > $cutoff ) {
+		// A 3MF rebuild stopped by PHP's time limit skips its shutdown function and leaves its temp files, named superslice*
+		// and never like a kept file. They go after an hour, since no rebuild runs that long.
+		$temp = 0 === strpos( basename( $path ), 'superslice' ) && ! preg_match( '/^[a-z0-9]{20}-/', basename( $path ) );
+		if ( null === $used || isset( $used[ basename( $path ) ] ) || filemtime( $path ) > ( $temp ? max( $cutoff, time() - HOUR_IN_SECONDS ) : $cutoff ) ) {
 			++$left;
 		} else {
 			wp_delete_file( $path );

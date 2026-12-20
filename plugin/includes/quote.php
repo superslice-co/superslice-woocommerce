@@ -796,12 +796,12 @@ function superslice_clean_3mf( $path ) {
 	if ( true === $plain && $model && $out && superslice_3mf_write( $read, $shape, $model ) ) {
 		// Deflate level 1 first: about 20% bigger than level 9 and 16 times faster, and the shopper waits for it. Deflated
 		// numbers can by chance spell code or a second zip end record, which no real mesh holds, so a rebuild that does, or
-		// that is too big, is packed again at level 6 and then stored.
+		// that is too big, is packed again at level 6, and one that still spells code is stored. Stored is never smaller.
 		foreach ( array( 1, 6, 0 ) as $level ) {
 			$result = superslice_3mf_pack( $model, $out, $level );
 			if ( is_string( $result ) && ( superslice_has_code( $result ) || strlen( $result ) - 22 !== strpos( $result, "PK\x05\x06" ) ) ) {
 				$result = new WP_Error( 'wrong_type' );
-			} elseif ( is_string( $result ) || 'too_big' !== $result->get_error_code() ) {
+			} elseif ( is_string( $result ) || 'too_big' !== $result->get_error_code() || 6 === $level ) {
 				break;
 			}
 		}

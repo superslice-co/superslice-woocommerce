@@ -323,7 +323,7 @@ function superslice_do_test_quote() {
 	}
 	// The file is read and rebuilt as a shopper's is in superslice_rest_quote, with the same memory, but nothing is kept.
 	wp_raise_memory_limit( 'superslice' );
-	$file = superslice_uploaded( 'file', SUPERSLICE_EXTENSIONS, superslice_max_bytes() );
+	$file = superslice_uploaded( 'file', superslice_extensions(), superslice_max_bytes() );
 	if ( is_string( $file ) ) {
 		return $back + array( 'flash' => array( 'error', superslice_shopper_error( $file ) ) );
 	}

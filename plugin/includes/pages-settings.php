@@ -308,7 +308,7 @@ function superslice_page_quote_box() {
 	foreach ( array( 'shop' => __( 'Use my settings', 'superslice' ), 'file' => __( 'Use the settings saved in the file', 'superslice' ) ) as $v => $l ) {
 		printf( '<option value="%s" %s>%s</option>', esc_attr( $v ), selected( $v, $setup['file_settings'], false ), esc_html( $l ) );
 	}
-	echo '</select><p class="description">' . esc_html__( 'A 3MF can carry quality, infill and supports. Printer and material always come from the quote box. The file you download from an order holds the shapes only, so set up the print from the order details.', 'superslice' ) . '</p></td></tr>';
+	echo '</select><p class="description">' . esc_html__( 'A 3MF can carry quality, infill, supports and settings for each object. Printer and material always come from the quote box. With "Use the settings saved in the file", the price uses those settings, but the file you download from an order holds the shapes only and the order doesn\'t list them, so ask the shopper for their settings before you print.', 'superslice' ) . '</p></td></tr>';
 	printf( '<tr><th scope="row"><label for="superslice-hourly">%s</label></th><td><input id="superslice-hourly" type="number" min="1" max="1000" class="small-text" name="quotes_per_hour" value="%d"><p class="description">%s</p></td></tr></table>', esc_html__( 'Quotes per hour', 'superslice' ), (int) $setup['quotes_per_hour'], esc_html__( "The most your shop gives in an hour, so a few visitors can't use up your month. Each visitor also gets 10 an hour.", 'superslice' ) );
 	superslice_card_end();
 	echo '<p class="submit"><button class="button button-primary">' . esc_html__( 'Save', 'superslice' ) . '</button></p></form>';

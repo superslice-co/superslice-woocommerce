@@ -37,7 +37,7 @@ The dev shop talks to a local Superslice API on port 8097. Set `SUPERSLICE_DEV_A
 
 ## Releases
 
-Bump `Version` and `SUPERSLICE_VERSION` in `plugin/superslice.php`, `Stable tag` and the changelog in `plugin/readme.txt`, then push a `v*` tag. The release workflow checks the versions match and attaches `superslice.zip` to a GitHub release.
+Bump `Version` and `SUPERSLICE_VERSION` in `plugin/superslice.php`, `Stable tag` and the changelog in `plugin/readme.txt`, then push a `v*` tag. The release workflow checks the versions match and attaches `superslice.zip` to a GitHub release, then publishes the version to WordPress.org with the `SVN_PASSWORD` secret. The icons on the plugin's page are in `.wordpress-org/`.
 
 ## Licence
 

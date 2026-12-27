@@ -1,0 +1,54 @@
+name: wordpress-org
+# Publishes a released tag to the WordPress.org plugin directory. release.yml calls it for each new tag.
+on:
+  workflow_call:
+    inputs:
+      tag: { type: string, required: true }
+  workflow_dispatch:
+    inputs:
+      tag: { type: string, required: true, description: Released tag such as v1.0.9 }
+      dry_run: { type: boolean, default: true, description: List what would be published without publishing }
+
+permissions:
+  contents: read
+
+concurrency: wordpress-org
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          path: release
+      # The icons and screenshots on the plugin's page can change without a release, so they come from main.
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          path: main
+      - run: sudo apt-get update -qq && sudo apt-get install -yqq subversion
+      - name: Prepare
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          v="${TAG#v}"
+          grep -q "^Stable tag: $v$" release/plugin/readme.txt
+          svn checkout -q https://plugins.svn.wordpress.org/superslice svn
+          if [ -e "svn/tags/$v" ]; then echo "$v is already on WordPress.org"; exit 1; fi
+          rsync -a --delete release/plugin/ svn/trunk/
+          rsync -a --delete main/.wordpress-org/ svn/assets/
+          cd svn
+          svn add -q --force trunk assets
+          svn status | sed -n 's/^! *//p' | xargs -r -d '\n' svn rm -q
+          # Without a type, WordPress.org serves the images as downloads.
+          svn propset -q svn:mime-type image/png assets/*.png
+          svn cp -q trunk "tags/$v"
+          svn status
+      - name: Publish
+        if: ${{ !inputs.dry_run }}
+        env:
+          TAG: ${{ inputs.tag }}
+          SVN_PASSWORD: ${{ secrets.SVN_PASSWORD }}
+        run: |
+          printf %s "$SVN_PASSWORD" | svn commit svn --username superslice --password-from-stdin --non-interactive --no-auth-cache -m "Release ${TAG#v}"
